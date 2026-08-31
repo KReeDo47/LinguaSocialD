@@ -2,18 +2,20 @@ import type { ReactNode } from "react";
 import { useApp } from "../lib/store";
 import { canViewFullName, groupById } from "../lib/logic";
 import { Avatar, Chip, Icon } from "./ui";
+import type { IconName } from "./ui";
 import type { Role } from "../lib/types";
 
 export interface NavItem {
   route: string;
   label: string;
-  icon: string;
+  icon: IconName;
   section: string;
 }
 
 export function navFor(role: Role): NavItem[] {
   const student: NavItem[] = [
-    { route: "learn", label: "Учиться", icon: "book", section: "Мой курс" },
+    { route: "student/dashboard", label: "Обзор", icon: "home", section: "Мой курс" },
+    { route: "student/courses", label: "Курсы", icon: "book", section: "Мой курс" },
     { route: "social", label: "Сообщество", icon: "users", section: "Мой курс" },
     { route: "progress", label: "Прогресс", icon: "trophy", section: "Мой курс" },
     { route: "reflection", label: "Рефлексия", icon: "pen", section: "Мой курс" },
@@ -22,34 +24,48 @@ export function navFor(role: Role): NavItem[] {
   const teacher: NavItem[] = [
     { route: "teacher/dashboard", label: "Дашборд группы", icon: "chart", section: "Кабинет" },
     { route: "teacher/students", label: "Ученики", icon: "users", section: "Кабинет" },
-    { route: "teacher/course", label: "Курс и адаптация", icon: "book", section: "Кабинет" },
+    { route: "teacher/courses", label: "Курсы (CRUD)", icon: "book", section: "Кабинет" },
+    { route: "social", label: "Сообщество", icon: "users", section: "Сообщество" },
     { route: "teacher/moderation", label: "Модерация", icon: "shield", section: "Безопасность" },
   ];
   if (role === "TEACHER") return teacher;
   return [
+    { route: "admin/dashboard", label: "Обзор", icon: "home", section: "Админ" },
     { route: "admin/panel", label: "Панель платформы", icon: "sliders", section: "Админ" },
     ...teacher,
   ];
 }
 
 const TITLES: Record<string, string> = {
-  learn: "Учиться",
+  "student/dashboard": "Обзор",
+  "admin/dashboard": "Обзор",
+  "student/courses": "Мои курсы",
   social: "Сообщество",
   progress: "Прогресс",
   reflection: "Рефлексия",
   "teacher/dashboard": "Дашборд группы",
   "teacher/students": "Ученики",
-  "teacher/course": "Курс и адаптация",
+  "teacher/courses": "Курсы (CRUD)",
+  "teacher/courses/new": "Новый курс",
   "teacher/moderation": "Модерация",
   "admin/panel": "Панель платформы",
 };
+
+function titleFor(route: string): string {
+  if (TITLES[route]) return TITLES[route];
+  if (route.startsWith("student/courses/")) return "Курс";
+  if (route.startsWith("student/tasks/")) return "Задание";
+  if (route.startsWith("student/quests/")) return "Квест";
+  if (route.startsWith("teacher/courses/") && route.endsWith("/edit")) return "Редактор курса";
+  return "LinguaSocial";
+}
 
 export function Shell({ route, navigate, children }: { route: string; navigate: (r: string) => void; children: ReactNode }) {
   const { db, me, logout, toasts } = useApp();
   if (!me) return null;
   const nav = navFor(me.role);
   const pending = db.queue.filter((q) => q.status === "pending").length;
-  const group = groupById(db, me.groupId);
+  const group = groupById(db, me.classGroupId);
   const sections = [...new Set(nav.map((n) => n.section))];
 
   return (
@@ -114,7 +130,7 @@ export function Shell({ route, navigate, children }: { route: string; navigate: 
       <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-line bg-paper/85 px-4 py-3 backdrop-blur lg:px-8">
         <div className="flex items-center gap-2.5">
           <span className="grid h-8 w-8 place-items-center rounded-lg bg-pine font-display text-[12px] font-black text-white lg:hidden">Aa</span>
-          <h1 className="font-display text-[16px] font-bold text-ink sm:text-lg">{TITLES[route] ?? "LinguaSocial"}</h1>
+          <h1 className="font-display text-[16px] font-bold text-ink sm:text-lg">{titleFor(route)}</h1>
           {me.role === "STUDENT" && group && <Chip tone="green">{group.name}</Chip>}
         </div>
         <div className="flex items-center gap-2">
@@ -133,15 +149,15 @@ export function Shell({ route, navigate, children }: { route: string; navigate: 
       {/* ---------- bottom nav (mobile) ---------- */}
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-card/95 px-2 pb-[max(env(safe-area-inset-bottom),6px)] pt-1.5 backdrop-blur lg:hidden">
         <div className="flex justify-around">
-          {nav.slice(0, 5).map((n) => {
+          {nav.slice(0, 6).map((n) => {
             const active = route === n.route;
             return (
-              <button key={n.route} onClick={() => navigate(n.route)} className={`relative flex w-16 cursor-pointer flex-col items-center gap-0.5 rounded-lg py-1.5 text-[10px] font-semibold transition ${active ? "text-pine" : "text-ink-3"}`}>
+              <button key={n.route} onClick={() => navigate(n.route)} className={`relative flex w-14 cursor-pointer flex-col items-center gap-0.5 rounded-lg py-1.5 text-[9.5px] font-semibold transition ${active ? "text-pine" : "text-ink-3"}`}>
                 <span className={`grid h-7 w-11 place-items-center rounded-full transition ${active ? "bg-pine-soft" : ""}`}>
                   <Icon name={n.icon} size={17} />
                 </span>
                 {n.label.split(" ")[0]}
-                {n.route === "teacher/moderation" && pending > 0 && <span className="absolute right-2 top-0.5 h-2 w-2 rounded-full bg-coral blink-dot" />}
+                {n.route === "teacher/moderation" && pending > 0 && <span className="absolute right-1 top-0.5 h-2 w-2 rounded-full bg-coral blink-dot" />}
               </button>
             );
           })}

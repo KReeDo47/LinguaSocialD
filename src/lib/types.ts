@@ -1,77 +1,117 @@
 /* ============================================================
-   LinguaSocial · доменная модель
-   (зеркалит prisma/schema.prisma для реального деплоя)
+   LinguaSocial · доменные модели (зеркало prisma/schema.prisma)
+   Модули: users / content / social / mechanics / reflection / moderation
    ============================================================ */
 
 export type Role = "STUDENT" | "TEACHER" | "ADMIN";
-export type CEFR = "A1" | "A2" | "B1" | "B2";
+
+/** CEFR A1–B2 (enum CEFRLevel в Prisma) */
+export type CEFRLevel = "A1" | "A2" | "B1" | "B2";
+export type CEFR = CEFRLevel;
+
+/* ---------- модуль users (QWEN.md, модуль 1) ---------- */
 
 export interface User {
   id: string;
   role: Role;
-  /** Конфиденциально: видно только TEACHER/ADMIN (canViewFullName) */
-  fullName: string;
-  /** Публично для сверстников */
+  email: string;
+  passwordHash: string;
+  /** публичный ник — НЕ полное имя */
   displayName: string;
+  /** видно только TEACHER/ADMIN (canViewFullName) */
+  fullName: string;
+  avatarUrl?: string | null;
+  /** приватность: показывать ли аватар другим ученикам группы (по умолчанию да) */
+  showAvatar: boolean;
+  /** после создания учителем — временный пароль, обязательная смена */
+  mustChangePassword: boolean;
   hue: number;
-  groupId: string | null;
+  /** только для STUDENT */
+  classGroupId: string | null;
   cefr: CEFR;
-  guardianConsent: boolean;
   lastActiveAt: number;
   createdAt: number;
 }
 
-export interface Group {
+export interface ClassGroup {
   id: string;
   name: string;
   teacherId: string;
+  organizationName: string;
 }
 
-/* ---------- content ---------- */
-export type TaskKind = "choice" | "fill" | "build";
-
-export interface Question {
-  id: string;
-  prompt: string;
-  kind: TaskKind;
-  options?: string[];
-  answer: string;
-  hint?: string;
+/** Фиксация согласия законного представителя (обязательно для ученика) */
+export interface ParentalConsent {
+  userId: string;
+  consentGivenBy: string;
+  consentDate: number;
 }
 
-export interface Task {
-  id: string;
-  title: string;
-  points: number;
-  questions: Question[];
-}
-
-export interface Unit {
-  id: string;
-  title: string;
-  subtitle: string;
-  tasks: Task[];
-}
+/* ---------- модуль content (QWEN.md, модуль 2) ---------- */
 
 export interface Course {
   id: string;
   title: string;
-  language: string;
-  cefr: CEFR;
+  languageCode: string; // "en", "de", "fr"…
+  levelFrom: CEFRLevel;
+  levelTo: CEFRLevel;
+  description?: string;
   units: Unit[];
 }
 
-export interface TaskResult {
+export interface Unit {
   id: string;
-  userId: string;
-  unitId: string;
-  taskId: string;
-  score: number; // 0..100
-  at: number;
+  courseId: string;
+  title: string;
+  order: number;
+  cefrLevel: CEFRLevel;
+  tasks: Task[];
 }
 
-/* ---------- mechanics ---------- */
-/** Append-only лог баллов: записи никогда не изменяются и не удаляются */
+export type TaskType = "VOCAB" | "GRAMMAR" | "LISTENING" | "WRITING" | "SPEAKING_PROMPT";
+
+export interface QuestionItem {
+  prompt: string;
+  answer: string;
+  options?: string[];
+  hint?: string;
+}
+
+/** Гибкая структура под тип задания */
+export interface TaskContent {
+  /** WRITING / SPEAKING_PROMPT: формулировка задания */
+  prompt?: string;
+  items?: QuestionItem[];
+  /** LISTENING: озвучиваемый текст */
+  audioText?: string;
+  /** WRITING: минимальное число слов */
+  minWords?: number;
+  /** WRITING / SPEAKING_PROMPT: пункты для самопроверки/рубрики */
+  rubric?: string[];
+}
+
+export interface Task {
+  id: string;
+  unitId: string;
+  type: TaskType;
+  content: TaskContent;
+  order: number;
+  requiredForCompletion: boolean;
+}
+
+export type ProgressStatus = "NOT_STARTED" | "IN_PROGRESS" | "COMPLETED";
+
+export interface StudentProgress {
+  studentId: string;
+  taskId: string;
+  status: ProgressStatus;
+  /** null — ещё не оценено (WRITING / SPEAKING_PROMPT) */
+  score: number | null;
+  completedAt: number | null;
+}
+
+/* ---------- модуль mechanics ---------- */
+
 export interface LedgerEntry {
   id: string;
   userId: string;
@@ -91,73 +131,103 @@ export interface BadgeRule {
   hue: number;
 }
 
-/* ---------- social ---------- */
-export interface Tandem {
+/* ---------- модуль social (QWEN.md, модуль 3) ---------- */
+
+/** Почему создана пара: ZPD_MENTOR — сильный+слабый, PEER — примерно равные */
+export type PairedReason = "ZPD_MENTOR" | "PEER";
+
+export interface LanguageTandem {
   id: string;
-  groupId: string;
-  strongId: string;
-  weakId: string;
+  studentAId: string;
+  studentBId: string;
+  classGroupId: string;
+  pairedReason: PairedReason;
   createdAt: number;
+  active: boolean;
 }
 
 export interface QuestRole {
   name: string;
-  takenBy: string | null;
+  /** назначает учитель */
+  assignedTo: string | null;
   done: boolean;
 }
 
-export interface Quest {
+export type QuestStatus = "active" | "done" | "archived";
+
+export interface GroupQuest {
   id: string;
-  groupId: string;
+  classGroupId: string;
   title: string;
   description: string;
   roles: QuestRole[];
+  deadline: number;
+  status: QuestStatus;
   bonus: number;
-  status: "open" | "done";
   contributions: string[];
 }
 
-export interface DocRevision {
+export interface CollaborativeDoc {
   id: string;
-  groupId: string;
-  authorId: string;
-  text: string;
-  at: number;
-}
-
-export interface ReviewScore {
-  criteria: string;
-  value: number; // 0..3
-}
-
-export interface PeerReviewEntry {
-  reviewerId: string;
-  scores: ReviewScore[];
-  comment: string;
-  at: number;
-}
-
-export interface PeerText {
-  id: string;
-  groupId: string;
-  authorId: string;
+  classGroupId: string;
+  /** документ принадлежит квесту ИЛИ тандему (либо общий групповой) */
+  groupQuestId?: string;
+  tandemId?: string;
   title: string;
-  text: string;
-  reviews: PeerReviewEntry[];
-  at: number;
+  content: string;
+  updatedAt: number;
 }
 
-export interface ChatMessage {
+/** История правок документа — отдельная таблица, снапшоты при каждом сохранении */
+export interface CollaborativeDocRevision {
   id: string;
-  groupId: string;
+  docId: string;
   authorId: string;
-  text: string;
-  at: number;
-  hidden: boolean;
-  autoHidden: boolean;
+  contentSnapshot: string;
+  createdAt: number;
 }
 
-/* ---------- moderation ---------- */
+/** Работа ученика, выставленная на peer-review (в т.ч. из WRITING-заданий) */
+export interface TaskSubmission {
+  id: string;
+  taskId: string | null;
+  studentId: string;
+  title: string;
+  content: string;
+  at: number;
+}
+
+export interface RubricScore {
+  criteria: string;
+  value: number; // 1..5
+}
+
+export interface PeerReview {
+  id: string;
+  taskSubmissionId: string;
+  reviewerId: string;
+  rubricScores: RubricScore[];
+  comment: string;
+  createdAt: number;
+}
+
+/** Критерии рубрики peer-review (1–5 по каждому) */
+export const RUBRIC_CRITERIA = ["Содержание и идея", "Словарный запас", "Грамматика", "Связность и оформление"];
+
+/** Сообщение чата: принадлежит ТОЛЬКО учебной группе, не произвольному диалогу */
+export interface ModeratedMessage {
+  id: string;
+  classGroupId: string;
+  authorId: string;
+  content: string;
+  createdAt: number;
+  /** для модерации: скрытые не возвращаются обычным пользователям */
+  hidden: boolean;
+  hiddenReason: string | null;
+}
+
+/* ---------- модуль moderation ---------- */
+
 export interface QueueItem {
   id: string;
   messageId: string;
@@ -176,7 +246,8 @@ export interface SafetyLogEntry {
   at: number;
 }
 
-/* ---------- reflection ---------- */
+/* ---------- модуль reflection ---------- */
+
 export type ReflectionType = "learned" | "hard" | "improve";
 
 export interface ReflectionEntry {
@@ -201,20 +272,24 @@ export interface CanDoItem {
 }
 
 /* ---------- DB ---------- */
+
 export interface DB {
   version: number;
   sessionId: string | null;
   users: User[];
-  groups: Group[];
+  groups: ClassGroup[];
+  consents: ParentalConsent[];
   courses: Course[];
-  taskResults: TaskResult[];
+  progress: StudentProgress[];
   ledger: LedgerEntry[];
   badgeRules: BadgeRule[];
-  tandems: Tandem[];
-  quests: Quest[];
-  docRevisions: DocRevision[];
-  peerTexts: PeerText[];
-  messages: ChatMessage[];
+  tandems: LanguageTandem[];
+  quests: GroupQuest[];
+  docs: CollaborativeDoc[];
+  docRevisions: CollaborativeDocRevision[];
+  submissions: TaskSubmission[];
+  peerReviews: PeerReview[];
+  messages: ModeratedMessage[];
   queue: QueueItem[];
   safetyLog: SafetyLogEntry[];
   reflections: ReflectionEntry[];

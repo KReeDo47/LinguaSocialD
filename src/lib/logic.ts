@@ -2,11 +2,12 @@ import type {
   BadgeRule,
   CEFR,
   DB,
-  PeerText,
-  Quest,
+  GroupQuest,
+  PairedReason,
+  PeerReview,
   ReflectionType,
   Role,
-  Unit,
+  StudentProgress,
   User,
 } from "./types";
 
@@ -107,7 +108,7 @@ export function personalRating(db: DB) {
 export function teamRating(db: DB) {
   return db.groups
     .map((g) => {
-      const members = db.users.filter((u) => u.groupId === g.id);
+      const members = db.users.filter((u) => u.classGroupId === g.id);
       const total = members.reduce((s, m) => s + pointsOf(db, m.id), 0);
       const week = members.reduce((s, m) => s + weekPoints(db, m.id, 0), 0);
       return { group: g, members: members.length, total, avg: members.length ? Math.round(total / members.length) : 0, week };
@@ -119,7 +120,7 @@ export function activeDaysStreak(db: DB, userId: string): number {
   const days = new Set(db.ledger.filter((e) => e.userId === userId).map((e) => dayKey(e.at)));
   let streak = 0;
   let cursor = now();
-  if (!days.has(dayKey(cursor))) cursor -= DAY; // сегодня ещё может не быть активности
+  if (!days.has(dayKey(cursor))) cursor -= DAY;
   while (days.has(dayKey(cursor))) {
     streak += 1;
     cursor -= DAY;
@@ -142,10 +143,10 @@ export function metricValue(db: DB, userId: string, metric: BadgeRule["metric"])
     case "streak":
       return activeDaysStreak(db, userId);
     case "reviewsGiven":
-      return db.peerTexts.reduce((s, t) => s + t.reviews.filter((r) => r.reviewerId === userId).length, 0);
+      return db.peerReviews.filter((r) => r.reviewerId === userId).length;
     case "questsDone": {
       const u = db.users.find((x) => x.id === userId);
-      return db.quests.filter((q) => q.groupId === u?.groupId && q.status === "done" && q.contributions.includes(userId)).length;
+      return db.quests.filter((q) => q.classGroupId === u?.classGroupId && q.status === "done" && q.contributions.includes(userId)).length;
     }
     case "reflections":
       return db.reflections.filter((r) => r.userId === userId).length;
@@ -160,70 +161,64 @@ export function evaluateBadges(db: DB, userId: string) {
 }
 
 /* ============================================================
-   МОДУЛЬ content · адаптивное ветвление (чистая функция)
+   МОДУЛЬ social (QWEN.md, модуль 3) · тандемы по ZPD
    ============================================================ */
 
-export interface UnitState {
-  locked: boolean;
-  lockReason: string | null;
-  /** score < 60% по последним 3 заданиям юнита → рекомендовать повтор */
-  adviseRepeat: boolean;
-  bestByTask: Record<string, number>;
-  doneCount: number;
-  last3: number[];
+/** Средний score ученика по StudentProgress (модуль content) — база для ZPD-пар */
+export function avgScoreFromProgress(progress: StudentProgress[], studentId: string): number {
+  const scores = progress
+    .filter((p) => p.studentId === studentId && p.status === "COMPLETED" && p.score !== null)
+    .map((p) => p.score as number);
+  if (!scores.length) return 0;
+  return scores.reduce((s, v) => s + v, 0) / scores.length;
 }
 
-export function unitState(db: DB, userId: string, course: { units: Unit[] }, unitIndex: number): UnitState {
-  const unit = course.units[unitIndex];
-  const results = db.taskResults.filter((r) => r.userId === userId && r.unitId === unit.id);
-  const bestByTask: Record<string, number> = {};
-  for (const r of results) bestByTask[r.taskId] = Math.max(bestByTask[r.taskId] ?? 0, r.score);
-  const doneCount = unit.tasks.filter((t) => bestByTask[t.id] !== undefined).length;
-
-  const last3 = results.slice(-3).map((r) => r.score);
-  const adviseRepeat = last3.length >= 3 && last3.reduce((s, x) => s + x, 0) / last3.length < 60;
-
-  let locked = false;
-  let lockReason: string | null = null;
-  if (unitIndex > 0) {
-    const prev = unitState(db, userId, course, unitIndex - 1);
-    const prevUnit = course.units[unitIndex - 1];
-    if (prev.adviseRepeat) {
-      locked = true;
-      lockReason = `Повторите «${prevUnit.title}»: средний результат последних заданий ниже 60%`;
-    } else if (prev.doneCount < prevUnit.tasks.length) {
-      locked = true;
-      lockReason = `Сначала завершите все задания юнита «${prevUnit.title}»`;
-    }
-  }
-  return { locked, lockReason, adviseRepeat, bestByTask, doneCount, last3 };
+export interface TandemSuggestion {
+  /** сильный партнёр */
+  a: User;
+  /** слабый партнёр */
+  b: User;
+  pairedReason: PairedReason;
+  /** разница средних score — «ширина» зоны ближайшего развития */
+  diff: number;
 }
 
-/* ============================================================
-   МОДУЛЬ social · тандемы по ZPD
-   ============================================================ */
-
-export function matchTandems(db: DB, groupId: string) {
+/**
+ * Автоподбор пар «сильный + слабый» (ZPD_MENTOR) по среднему score
+ * из StudentProgress: сортируем по убыванию и соединяем крайних.
+ * При нечётном числе учеников средний остаётся без пары.
+ */
+export function suggestTandems(
+  db: { users: User[]; progress: StudentProgress[] },
+  classGroupId: string,
+): TandemSuggestion[] {
   const students = db.users
-    .filter((u) => u.groupId === groupId)
-    .map((u) => ({ u, p: pointsOf(db, u.id) }))
-    .sort((a, b) => b.p - a.p);
-  const pairs: { strong: User; weak: User }[] = [];
+    .filter((u) => u.role === "STUDENT" && u.classGroupId === classGroupId)
+    .map((u) => ({ u, avg: avgScoreFromProgress(db.progress, u.id) }))
+    .sort((x, y) => y.avg - x.avg || x.u.displayName.localeCompare(y.u.displayName, "ru"));
+  const pairs: TandemSuggestion[] = [];
   for (let i = 0; i < Math.floor(students.length / 2); i++) {
-    pairs.push({ strong: students[i].u, weak: students[students.length - 1 - i].u });
+    const strong = students[i];
+    const weak = students[students.length - 1 - i];
+    pairs.push({ a: strong.u, b: weak.u, pairedReason: "ZPD_MENTOR", diff: Math.round(strong.avg - weak.avg) });
   }
   return pairs;
 }
 
-export function questProgress(q: Quest): number {
+export function questProgress(q: GroupQuest): number {
   const done = q.roles.filter((r) => r.done).length;
   return q.roles.length ? Math.round((done / q.roles.length) * 100) : 0;
 }
 
-export function reviewAverage(t: PeerText): number | null {
-  if (!t.reviews.length) return null;
-  const all = t.reviews.flatMap((r) => r.scores.map((s) => s.value));
+export function reviewAverage(reviews: PeerReview[], submissionId: string): number | null {
+  const own = reviews.filter((r) => r.taskSubmissionId === submissionId);
+  if (!own.length) return null;
+  const all = own.flatMap((r) => r.rubricScores.map((s) => s.value));
   return Math.round((all.reduce((s, v) => s + v, 0) / all.length) * 10) / 10;
+}
+
+export function daysLeft(deadline: number): number {
+  return Math.ceil((deadline - Date.now()) / DAY);
 }
 
 /* ============================================================
@@ -254,11 +249,6 @@ export function inactiveStudents(db: DB, days = 7): { user: User; days: number }
 
 export function canWriteReflection(db: DB, userId: string, type: ReflectionType): boolean {
   return !db.reflections.some((r) => r.userId === userId && r.type === type && sameDay(r.at, now()));
-}
-
-export function lastDocRevision(db: DB, groupId: string) {
-  const revs = db.docRevisions.filter((r) => r.groupId === groupId);
-  return revs.length ? revs[revs.length - 1] : null;
 }
 
 export function studentById(db: DB, id: string | null | undefined): User | undefined {
