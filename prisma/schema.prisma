@@ -1,0 +1,199 @@
+// LinguaSocial · референсная схема для боевого стека (Next.js 14 + Prisma + PostgreSQL)
+// Клиентский прототип в src/lib/types.ts зеркалит эту модель один в один.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL") // postgresql://lingua:lingua@localhost:5432/lingua
+}
+
+enum Role {
+  STUDENT
+  TEACHER
+  ADMIN
+}
+
+enum CEFR {
+  A1
+  A2
+  B1
+  B2
+}
+
+model User {
+  id              String   @id @default(cuid())
+  role            Role     @default(STUDENT)
+  email           String   @unique
+  passwordHash    String
+  fullName        String // конфиденциально: доступ только TEACHER/ADMIN (canViewFullName)
+  displayName     String // публично для сверстников
+  hue             Int      @default(152)
+  cefr            CEFR     @default(A2)
+  guardianConsent Boolean  @default(false) // обязательное согласие законного представителя
+  groupId         String?
+  group           Group?   @relation(fields: [groupId], references: [id])
+  lastActiveAt    DateTime @default(now())
+  createdAt       DateTime @default(now())
+
+  ledger      LedgerEntry[]
+  results     TaskResult[]
+  reflections ReflectionEntry[]
+  messages    ChatMessage[]
+}
+
+model Group {
+  id        String   @id @default(cuid())
+  name      String
+  teacherId String
+  students  User[]
+  tandems   Tandem[]
+  quests    Quest[]
+  messages  ChatMessage[]
+}
+
+model Course {
+  id     String @id @default(cuid())
+  title  String
+  cefr   CEFR
+  units  Unit[]
+}
+
+model Unit {
+  id       String @id @default(cuid())
+  courseId String
+  course   Course @relation(fields: [courseId], references: [id])
+  title    String
+  order    Int
+  tasks    Task[]
+}
+
+model Task {
+  id      String @id @default(cuid())
+  unitId  String
+  unit    Unit   @relation(fields: [unitId], references: [id])
+  title   String
+  points  Int
+  payload Json // вопросы: choice / fill / build
+  results TaskResult[]
+}
+
+model TaskResult {
+  id     String   @id @default(cuid())
+  userId String
+  user   User     @relation(fields: [userId], references: [id])
+  taskId String
+  task   Task     @relation(fields: [taskId], references: [id])
+  unitId String
+  score  Int // 0..100; адаптивное ветвление смотрит последние 3 (<60% → повтор)
+  at     DateTime @default(now())
+}
+
+// Append-only: без каскадных обновлений/удалений, записи иммутабельны
+model LedgerEntry {
+  id     String   @id @default(cuid())
+  userId String
+  user   User     @relation(fields: [userId], references: [id])
+  points Int
+  reason String
+  at     DateTime @default(now())
+}
+
+model BadgeRule {
+  id          String @id @default(cuid())
+  title       String
+  description String
+  metric      String // points | streak | reviewsGiven | questsDone | reflections
+  threshold   Int
+  hue         Int    @default(152)
+}
+
+model Tandem {
+  id        String   @id @default(cuid())
+  groupId   String
+  group     Group    @relation(fields: [groupId], references: [id])
+  strongId  String
+  weakId    String
+  createdAt DateTime @default(now())
+}
+
+model Quest {
+  id          String @id @default(cuid())
+  groupId     String
+  group       Group  @relation(fields: [groupId], references: [id])
+  title       String
+  description String
+  bonus       Int
+  status      String @default("open") // open | done
+  roles       Json // [{ name, takenBy, done }]
+  contributions Json @default("[]")
+}
+
+model DocRevision {
+  id       String   @id @default(cuid())
+  groupId  String
+  authorId String
+  text     String
+  at       DateTime @default(now())
+}
+
+model PeerText {
+  id       String   @id @default(cuid())
+  groupId  String
+  authorId String
+  title    String
+  text     String
+  reviews  Json     @default("[]") // рубрика: 4 критерия 0..3 + комментарий
+  at       DateTime @default(now())
+}
+
+model ChatMessage {
+  id         String   @id @default(cuid())
+  groupId    String // чат строго внутри учебной группы
+  group      Group    @relation(fields: [groupId], references: [id])
+  authorId   String
+  author     User     @relation(fields: [authorId], references: [id])
+  text       String
+  hidden     Boolean  @default(false) // для модерации
+  autoHidden Boolean  @default(false)
+  at         DateTime @default(now())
+}
+
+model ModerationQueue {
+  id        String   @id @default(cuid())
+  messageId String
+  reason    String
+  status    String   @default("pending") // pending | approved | removed
+  at        DateTime @default(now())
+}
+
+// Append-only журнал безопасности: никогда не удаляется
+model SafetyLog {
+  id     String   @id @default(cuid())
+  actor  String // userId или "system"
+  action String // AUTO_HIDE | APPROVE_MESSAGE | REMOVE_MESSAGE | CREATE_USER | CONFIG_STOPWORDS | ...
+  target String
+  reason String
+  at     DateTime @default(now())
+}
+
+model ReflectionEntry {
+  id     String   @id @default(cuid())
+  userId String
+  user   User     @relation(fields: [userId], references: [id])
+  type   String // learned | hard | improve (≤1 каждого типа в день)
+  text   String
+  at     DateTime @default(now())
+}
+
+model ChecklistState {
+  userId    String   @id
+  items     Json     @default("{}") // canDoId -> 0|1|2
+  updatedAt DateTime @updatedAt
+}
+
+model Stopword {
+  word String @id
+}
