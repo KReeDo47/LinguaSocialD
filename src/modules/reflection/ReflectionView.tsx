@@ -1,10 +1,11 @@
 import { useState } from "react";
 import { useApp } from "../../lib/store";
-import { canWriteReflection, groupById, inactiveStudents, isMentor, levelFromPoints, pointsOf, sameDay, now, visibleName, weekPoints } from "../../lib/logic";
+import { canWriteReflection, inactiveStudents, isMentor, levelFromPoints, now, pointsOf, sameDay, visibleName, weekPoints } from "../../lib/logic";
 import { Avatar, Button, Chip, Icon, INPUT_CLS, Reveal, SectionTitle } from "../../components/ui";
+import type { IconName } from "../../components/ui";
 import type { ReflectionType } from "../../lib/types";
 
-const PROMPTS: { type: ReflectionType; title: string; icon: string; text: string; tone: string }[] = [
+const PROMPTS: { type: ReflectionType; title: string; icon: IconName; text: string; tone: string }[] = [
   { type: "learned", title: "Что я сегодня узнал(а)?", icon: "sparkle", text: "Новые слова, конструкции, открытия в заданиях или квесте.", tone: "bg-pine-soft text-pine-deep" },
   { type: "hard", title: "Что было сложным?", icon: "target", text: "Честно: что не получилось и где застряли. Это нормально.", tone: "bg-amber-soft text-[#8a5a10]" },
   { type: "improve", title: "Что я улучшу завтра?", icon: "arrowRight", text: "Один конкретный шаг: повторить, спросить, потренировать.", tone: "bg-sky-soft text-[#275d7e]" },
@@ -20,7 +21,6 @@ function DiaryBlock({ userId }: { userId: string }) {
     <div className="grid gap-3.5 md:grid-cols-3">
       {PROMPTS.map((p, i) => {
         const todayEntry = db.reflections.find((r) => r.userId === userId && r.type === p.type && sameDay(r.at, now()));
-        const can = canWriteReflection(db, userId, p.type);
         return (
           <Reveal key={p.type} delay={i * 70}>
             <div className="flex h-full flex-col rounded-xl border border-line bg-card p-4">
@@ -107,15 +107,16 @@ export function ReflectionView() {
   if (!me) return null;
   const total = pointsOf(db, me.id);
   const lvl = levelFromPoints(total);
-  const streakEntries = db.reflections.filter((r) => r.userId === me.id).length;
+  const entries = db.reflections.filter((r) => r.userId === me.id).length;
+  const stats: { icon: IconName; label: string; value: string; tone: string }[] = [
+    { icon: "trophy", label: "Баллы", value: String(total), tone: "text-pine" },
+    { icon: "star", label: "Уровень", value: lvl.short, tone: "text-amber" },
+    { icon: "pen", label: "Записей в дневнике", value: String(entries), tone: "text-sky" },
+  ];
   return (
     <div className="flex flex-col gap-6">
       <div className="grid gap-3 sm:grid-cols-3">
-        {[
-          { icon: "trophy", label: "Баллы", value: String(total), tone: "text-pine" },
-          { icon: "star", label: "Уровень", value: lvl.short, tone: "text-amber" },
-          { icon: "pen", label: "Записей в дневнике", value: String(streakEntries), tone: "text-sky" },
-        ].map((s, i) => (
+        {stats.map((s, i) => (
           <Reveal key={s.label} delay={i * 60}>
             <div className="card-hover flex items-center gap-3.5 rounded-xl border border-line bg-card p-4">
               <span className="grid h-11 w-11 place-items-center rounded-xl bg-paper-2 text-ink-2"><Icon name={s.icon} size={19} /></span>
@@ -142,17 +143,24 @@ export function TeacherDashboard() {
   const [gid, setGid] = useState("g1");
   if (!me) return null;
   const groups = me.role === "ADMIN" ? db.groups : db.groups.filter((g) => g.teacherId === me.id);
-  const group = groupById(db, gid);
-  const students = db.users.filter((u) => u.groupId === gid).sort((a, b) => pointsOf(db, b.id) - pointsOf(db, a.id));
+  const students = db.users.filter((u) => u.classGroupId === gid).sort((a, b) => pointsOf(db, b.id) - pointsOf(db, a.id));
   const total = students.reduce((s, u) => s + pointsOf(db, u.id), 0);
   const week = students.reduce((s, u) => s + weekPoints(db, u.id, 0), 0);
-  const avgLevel = students.length ? Math.round(students.reduce((s, u) => s + levelFromPoints(pointsOf(db, u.id)).levelNo, 0) / students.length * 10) / 10 : 0;
-  const atRisk = inactiveStudents(db, 7).filter((a) => a.user.groupId === gid);
+  const avgLevel = students.length ? Math.round((students.reduce((s, u) => s + levelFromPoints(pointsOf(db, u.id)).levelNo, 0) / students.length) * 10) / 10 : 0;
+  const atRisk = inactiveStudents(db, 7).filter((a) => a.user.classGroupId === gid);
   const todayReflections = db.reflections.filter((r) => sameDay(r.at, now()) && students.some((s) => s.id === r.userId));
   const pending = db.queue.filter((q) => q.status === "pending").length;
 
   return (
     <div className="flex flex-col gap-6">
+      <div className="anim-fade-up flex flex-wrap items-center justify-between gap-3 rounded-xl border border-line bg-night px-5 py-4 text-paper">
+        <div className="leading-tight">
+          <p className="text-[12px] text-paper/55">Дашборд учителя · {new Date().toLocaleDateString("ru-RU", { weekday: "long", day: "numeric", month: "long" })}</p>
+          <h2 className="font-display text-xl font-black">Здравствуйте, {me.fullName}!</h2>
+        </div>
+        <Chip tone="night"><Icon name="shield" size={12} /> роль: {me.role} · fullName участников виден вам</Chip>
+      </div>
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex gap-1.5">
           {groups.map((g) => (
@@ -165,12 +173,12 @@ export function TeacherDashboard() {
       </div>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[
+        {([
           { label: "Учеников", value: String(students.length), icon: "users", tone: "text-pine" },
           { label: "Баллов суммарно", value: String(total), icon: "trophy", tone: "text-amber" },
           { label: "За эту неделю", value: `+${week}`, icon: "chart", tone: "text-sky" },
           { label: "Средний уровень", value: String(avgLevel), icon: "star", tone: "text-berry" },
-        ].map((s, i) => (
+        ] as { label: string; value: string; icon: IconName; tone: string }[]).map((s, i) => (
           <Reveal key={s.label} delay={i * 50}>
             <div className="card-hover rounded-xl border border-line bg-card p-4">
               <Icon name={s.icon} size={18} className={s.tone} />
@@ -184,7 +192,7 @@ export function TeacherDashboard() {
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
         <Reveal>
           <div>
-            <SectionTitle kicker="агрегат по группе" title={`Ученики ${group?.name ?? ""}`} />
+            <SectionTitle kicker="агрегат по группе" title={`Ученики ${groups.find((g) => g.id === gid)?.name ?? ""}`} />
             <div className="overflow-x-auto rounded-xl border border-line bg-card">
               <table className="w-full min-w-[560px] text-left text-[13px]">
                 <thead>

@@ -34,7 +34,7 @@ export function AdminView() {
             { label: "Записей в ledger", value: db.ledger.length, icon: "trophy", tone: "text-berry" },
           ].map((s, i) => (
             <div key={s.label} className={`card-hover rounded-xl border border-line bg-card p-4 anim-fade-up`} style={{ animationDelay: `${i * 60}ms` }}>
-              <Icon name={s.icon} size={18} className={s.tone} />
+              <Icon name={s.icon as import("../components/ui").IconName} size={18} className={s.tone} />
               <p className="mt-2 font-display text-2xl font-black text-ink">{s.value}</p>
               <p className="text-[11.5px] font-semibold text-ink-3">{s.label}</p>
             </div>
@@ -86,7 +86,7 @@ export function AdminView() {
               <div className="flex flex-col gap-3">
                 {db.groups.map((g) => {
                   const t = db.users.find((u) => u.id === g.teacherId);
-                  const members = students.filter((s) => s.groupId === g.id);
+                  const members = students.filter((s) => s.classGroupId === g.id);
                   const avg = members.length ? Math.round(members.reduce((s, m) => s + pointsOf(db, m.id), 0) / members.length) : 0;
                   return (
                     <div key={g.id} className="card-hover rounded-xl border border-line bg-card p-4">

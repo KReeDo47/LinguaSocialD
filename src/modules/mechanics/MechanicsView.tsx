@@ -109,7 +109,7 @@ export function MechanicsView() {
             <SectionTitle kicker="командный зачёт" title="Рейтинг групп" right={<Chip tone="sky">в среднем на участника</Chip>} />
             <div className="flex flex-col gap-3">
               {teams.map((t, i) => {
-                const myTeam = me.groupId === t.group.id;
+                const myTeam = me.classGroupId === t.group.id;
                 const max = teams[0]?.avg || 1;
                 return (
                   <div key={t.group.id} className={`card-hover rounded-xl border-2 bg-card p-4 ${myTeam ? "border-pine" : "border-line"}`}>
