@@ -1,6 +1,6 @@
 import { useApp } from "../../lib/store";
 import { isMentor, pointsOf, timeAgo } from "../../lib/logic";
-import { getLevel, checkMentorEligibility } from "../mechanics/mechanics";
+import { getLevel, checkMentorEligibility } from "./mechanics";
 import { Avatar, Button, Chip, Icon, Reveal, Ring, SectionTitle } from "../../components/ui";
 
 type Nav = (r: string) => void;
