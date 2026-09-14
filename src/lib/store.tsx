@@ -34,7 +34,15 @@ function loadDB(): DB {
     const raw = localStorage.getItem(LS_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as DB;
-      if (parsed.version === 5) return parsed;
+      // Проверяем наличие всех необходимых полей для v5
+      if (parsed.version === 5 && 
+          Array.isArray(parsed.badges) && 
+          Array.isArray(parsed.studentBadges) && 
+          Array.isArray(parsed.challenges) && 
+          Array.isArray(parsed.challengeResults) && 
+          Array.isArray(parsed.mentorRoles)) {
+        return parsed;
+      }
     }
   } catch {
     /* повреждённое хранилище — пересеваем */
