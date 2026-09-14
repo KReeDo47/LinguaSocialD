@@ -110,25 +110,63 @@ export interface StudentProgress {
   completedAt: number | null;
 }
 
-/* ---------- модуль mechanics ---------- */
+/* ---------- модуль mechanics (QWEN.md, модуль 4) ---------- */
+
+export type LedgerReason = "TASK_COMPLETED" | "PEER_REVIEW_GIVEN" | "QUEST_COMPLETED" | "CHALLENGE_WON";
 
 export interface LedgerEntry {
   id: string;
   userId: string;
   points: number;
-  reason: string;
+  reason: LedgerReason;
+  sourceId: string;
   at: number;
 }
 
-export type BadgeMetric = "points" | "streak" | "reviewsGiven" | "questsDone" | "reflections";
+export interface LevelConfig {
+  threshold: number;
+  name: string;
+  icon: string;
+}
 
-export interface BadgeRule {
+export interface Badge {
   id: string;
+  code: string;
   title: string;
   description: string;
-  metric: BadgeMetric;
-  threshold: number;
-  hue: number;
+  iconUrl: string;
+}
+
+export interface StudentBadge {
+  studentId: string;
+  badgeId: string;
+  earnedAt: number;
+}
+
+export type ChallengeType = "TIMED_QUIZ" | "VOCAB_SPRINT";
+
+export interface Challenge {
+  id: string;
+  classGroupId: string;
+  title: string;
+  type: ChallengeType;
+  startsAt: number;
+  endsAt: number;
+  teamBased: boolean;
+}
+
+export interface ChallengeResult {
+  challengeId: string;
+  studentId: string | null;
+  teamId: string | null;
+  score: number;
+  rank: number;
+}
+
+export interface MentorRole {
+  studentId: string;
+  grantedAt: number;
+  revokedAt: number | null;
 }
 
 /* ---------- модуль social (QWEN.md, модуль 3) ---------- */
@@ -282,7 +320,11 @@ export interface DB {
   courses: Course[];
   progress: StudentProgress[];
   ledger: LedgerEntry[];
-  badgeRules: BadgeRule[];
+  badges: Badge[];
+  studentBadges: StudentBadge[];
+  challenges: Challenge[];
+  challengeResults: ChallengeResult[];
+  mentorRoles: MentorRole[];
   tandems: LanguageTandem[];
   quests: GroupQuest[];
   docs: CollaborativeDoc[];

@@ -4,8 +4,7 @@ import { levelFromPoints, pointsOf } from "../lib/logic";
 import { Button, Chip, Icon, INPUT_CLS, Reveal, SectionTitle } from "../components/ui";
 
 export function AdminView() {
-  const { db, me, saveBadgeRule, resetDemo, toast } = useApp();
-  const [drafts, setDrafts] = useState<Record<string, number>>({});
+  const { db, me, resetDemo, toast } = useApp();
   const [confirmReset, setConfirmReset] = useState(false);
   if (!me || me.role !== "ADMIN") return null;
 
@@ -43,38 +42,28 @@ export function AdminView() {
       </Reveal>
 
       <div className="grid gap-6 lg:grid-cols-2">
-        {/* -------- правила бейджей -------- */}
+        {/* -------- статистика бейджей -------- */}
         <Reveal>
           <section>
-            <SectionTitle kicker="конфигурируемые правила" title="Пороги бейджей" right={<Chip tone="ink">хранятся в БД</Chip>} />
+            <SectionTitle kicker="автоматическое начисление" title="Бейджи" right={<Chip tone="ink">{db.badges.length} доступно</Chip>} />
             <div className="rounded-xl border border-line bg-card">
-              {db.badgeRules.map((r) => {
-                const draft = drafts[r.id] ?? r.threshold;
-                const dirty = draft !== r.threshold;
+              {db.badges.map((badge) => {
+                const earnedCount = db.studentBadges.filter((sb) => sb.badgeId === badge.id).length;
                 return (
-                  <div key={r.id} className="flex items-center gap-3 border-b border-line/60 px-4 py-3 last:border-0">
-                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full" style={{ background: `hsl(${r.hue} 55% 88%)`, color: `hsl(${r.hue} 50% 32%)` }}>
-                      <Icon name="medal" size={16} strokeWidth={2} />
+                  <div key={badge.id} className="flex items-center gap-3 border-b border-line/60 px-4 py-3 last:border-0">
+                    <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-xl" style={{ background: "var(--color-amber-soft)" }}>
+                      {badge.iconUrl}
                     </span>
                     <div className="min-w-0 flex-1 leading-tight">
-                      <p className="text-[13px] font-bold text-ink">{r.title}</p>
-                      <p className="text-[11.5px] text-ink-3">{r.description} · метрика: {r.metric}</p>
+                      <p className="text-[13px] font-bold text-ink">{badge.title}</p>
+                      <p className="text-[11.5px] text-ink-3">{badge.description}</p>
                     </div>
-                    <input
-                      type="number"
-                      min={1}
-                      value={draft}
-                      onChange={(e) => setDrafts((d) => ({ ...d, [r.id]: parseInt(e.target.value || "0", 10) }))}
-                      className={`${INPUT_CLS} !w-20 !px-2 !py-1.5 text-center font-bold`}
-                    />
-                    <Button size="sm" variant={dirty ? "primary" : "ghost"} disabled={!dirty} onClick={() => { saveBadgeRule(r.id, draft); toast(`«${r.title}»: порог = ${draft}`); }}>
-                      ОК
-                    </Button>
+                    <Chip tone="green">{earnedCount} получено</Chip>
                   </div>
                 );
               })}
             </div>
-            <p className="mt-2 text-[12px] text-ink-2">Пороги применяются мгновенно ко всем ученикам — бейджи пересчитываются как чистая функция от данных.</p>
+            <p className="mt-2 text-[12px] text-ink-2">Бейджи начисляются автоматически по правилам в mechanics.ts — легко добавлять новые.</p>
           </section>
         </Reveal>
 

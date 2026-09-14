@@ -1,5 +1,4 @@
 import type {
-  BadgeRule,
   CEFR,
   DB,
   GroupQuest,
@@ -128,36 +127,10 @@ export function activeDaysStreak(db: DB, userId: string): number {
   return streak;
 }
 
-/** Роль «языковой наставник»: устойчивый прогресс 2 недели подряд + база баллов */
+/** Роль «языковой наставник»: проверяем mentorRoles */
 export function isMentor(db: DB, userId: string): boolean {
-  const w0 = weekPoints(db, userId, 0);
-  const w1 = weekPoints(db, userId, 1);
-  const w2 = weekPoints(db, userId, 2);
-  return w0 > 0 && w1 > 0 && w2 > 0 && w0 >= w1 && pointsOf(db, userId) >= 250;
-}
-
-export function metricValue(db: DB, userId: string, metric: BadgeRule["metric"]): number {
-  switch (metric) {
-    case "points":
-      return pointsOf(db, userId);
-    case "streak":
-      return activeDaysStreak(db, userId);
-    case "reviewsGiven":
-      return db.peerReviews.filter((r) => r.reviewerId === userId).length;
-    case "questsDone": {
-      const u = db.users.find((x) => x.id === userId);
-      return db.quests.filter((q) => q.classGroupId === u?.classGroupId && q.status === "done" && q.contributions.includes(userId)).length;
-    }
-    case "reflections":
-      return db.reflections.filter((r) => r.userId === userId).length;
-  }
-}
-
-export function evaluateBadges(db: DB, userId: string) {
-  return db.badgeRules.map((rule) => {
-    const value = metricValue(db, userId, rule.metric);
-    return { rule, value, earned: value >= rule.threshold };
-  });
+  const role = db.mentorRoles.find((m) => m.studentId === userId);
+  return role !== undefined && role.revokedAt === null;
 }
 
 /* ============================================================

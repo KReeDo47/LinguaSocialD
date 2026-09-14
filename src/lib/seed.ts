@@ -9,6 +9,7 @@ import type {
   Course,
   DB,
   LedgerEntry,
+  LedgerReason,
   StudentProgress,
   User,
 } from "./types";
@@ -195,30 +196,30 @@ const progress: StudentProgress[] = [
 ];
 
 /* ---------------- PointsLedger (append-only) ---------------- */
-const L = (id: string, userId: string, daysAgo: number, points: number, reason: string): LedgerEntry => ({ id, userId, points, reason, at: d(daysAgo, 5) });
+const L = (id: string, userId: string, daysAgo: number, points: number, reason: LedgerReason, sourceId: string): LedgerEntry => ({ id, userId, points, reason, sourceId, at: d(daysAgo, 5) });
 
 const ledger: LedgerEntry[] = [
-  L("l1", "s1", 20, 20, "Задание «Приветствия» · 100%"), L("l2", "s1", 19, 18, "Задание «Глагол to be» · 90%"), L("l3", "s1", 18, 14, "Говорение «Расскажи о себе»"),
-  L("l4", "s1", 13, 15, "Задание «Меню и заказы» · 87%"), L("l5", "s1", 10, 16, "Задание «Some и any» · 80%"), L("l6", "s1", 9, 19, "Письмо «Любимое кафе» · 75%"),
-  L("l7", "s1", 7, 11, "Аудирование «Распорядок дня» · 55%"), L("l8", "s1", 4, 10, "Задание «Present Simple» · 50%"), L("l9", "s1", 1, 8, "Задание «Слова: мой день» · 40%"),
-  L("l10", "s1", 6, 3, "Общее письмо: новая редакция"), L("l11", "s1", 5, 5, "Peer-review: разбор текста партнёра"), L("l12", "s1", 4, 5, "Дневник прогресса: запись дня"),
-  L("l13", "s1", 14, 10, "Квест «Диалог в кафе»: роль «Сценарист» выполнена"), L("l14", "s1", 21, 15, "Бонус недели"), L("l15", "s1", 28, 12, "Бонус недели"), L("l16", "s1", 35, 10, "Бонус недели"),
-  L("l20", "s2", 19, 16, "Задание «Приветствия» · 80%"), L("l21", "s2", 18, 15, "Задание «Глагол to be» · 75%"),
-  L("l22", "s2", 12, 15, "Задание «Меню и заказы» · 93%"), L("l23", "s2", 6, 14, "Задание «Some и any» · 70%"), L("l24", "s2", 2, 10, "Аудирование «Распорядок дня» · 90%"),
-  L("l25", "s2", 14, 10, "Квест «Диалог в кафе»: роль «Переводчик» выполнена"), L("l26", "s2", 22, 14, "Бонус недели"), L("l27", "s2", 29, 12, "Бонус недели"), L("l28", "s2", 36, 10, "Бонус недели"),
-  L("l30", "s3", 15, 14, "Задание «Приветствия» · 70%"), L("l31", "s3", 11, 15, "Задание «Глагол to be» · 75%"), L("l32", "s3", 3, 5, "Дневник прогресса: запись дня"),
-  L("l33", "s3", 23, 10, "Бонус недели"), L("l34", "s3", 30, 8, "Бонус недели"),
-  L("l36", "s4", 14, 9, "Задание «Приветствия» · 45%"),
-  L("l38", "s5", 10, 12, "Задание «Приветствия» · 60%"), L("l39", "s5", 7, 16, "Задание «Глагол to be» · 80%"),
-  L("l41", "s6", 13, 8, "Задание «Приветствия» · 40%"),
-  L("l43", "s7", 8, 18, "Задание «Приветствия» · 90%"), L("l44", "s7", 5, 17, "Задание «Глагол to be» · 85%"), L("l45", "s7", 2, 16, "Говорение «Расскажи о себе»"), L("l46", "s7", 0, 3, "Общее письмо: новая редакция"),
-  L("l47", "s7", 24, 12, "Бонус недели"), L("l48", "s7", 31, 10, "Бонус недели"), L("l49", "s7", 38, 8, "Бонус недели"),
-  L("l51", "s8", 9, 14, "Задание «Приветствия» · 70%"), L("l52", "s8", 5, 15, "Задание «Глагол to be» · 75%"), L("l53", "s8", 0, 14, "Говорение «Расскажи о себе»"),
-  L("l55", "s9", 8, 11, "Задание «Приветствия» · 55%"), L("l56", "s9", 3, 14, "Задание «Глагол to be» · 70%"),
-  L("l58", "s10", 12, 6, "Задание «Приветствия» · 30%"),
-  L("l60", "s11", 7, 19, "Задание «Приветствия» · 95%"), L("l61", "s11", 4, 18, "Задание «Глагол to be» · 90%"), L("l62", "s11", 1, 14, "Говорение «Расскажи о себе»"),
-  L("l63", "s11", 25, 13, "Бонус недели"), L("l64", "s11", 32, 11, "Бонус недели"), L("l65", "s11", 39, 10, "Бонус недели"),
-  L("l67", "s12", 6, 10, "Задание «Приветствия» · 50%"), L("l68", "s12", 5, 13, "Задание «Глагол to be» · 65%"),
+  L("l1", "s1", 20, 20, "TASK_COMPLETED", "u1t1"), L("l2", "s1", 19, 18, "TASK_COMPLETED", "u1t2"), L("l3", "s1", 18, 14, "TASK_COMPLETED", "u1t3"),
+  L("l4", "s1", 13, 15, "TASK_COMPLETED", "u2t1"), L("l5", "s1", 10, 16, "TASK_COMPLETED", "u2t2"), L("l6", "s1", 9, 19, "TASK_COMPLETED", "u2t3"),
+  L("l7", "s1", 7, 11, "TASK_COMPLETED", "u3t1"), L("l8", "s1", 4, 10, "TASK_COMPLETED", "u3t2"), L("l9", "s1", 1, 8, "TASK_COMPLETED", "u3t3"),
+  L("l10", "s1", 6, 3, "TASK_COMPLETED", "doc1"), L("l11", "s1", 5, 5, "PEER_REVIEW_GIVEN", "sub1"), L("l12", "s1", 4, 5, "TASK_COMPLETED", "u4t1"),
+  L("l13", "s1", 14, 10, "QUEST_COMPLETED", "q1"), L("l14", "s1", 21, 15, "TASK_COMPLETED", "u4t2"), L("l15", "s1", 28, 12, "TASK_COMPLETED", "u4t3"), L("l16", "s1", 35, 10, "TASK_COMPLETED", "u5t1"),
+  L("l20", "s2", 19, 16, "TASK_COMPLETED", "u1t1"), L("l21", "s2", 18, 15, "TASK_COMPLETED", "u1t2"),
+  L("l22", "s2", 12, 15, "TASK_COMPLETED", "u2t1"), L("l23", "s2", 6, 14, "TASK_COMPLETED", "u2t2"), L("l24", "s2", 2, 10, "TASK_COMPLETED", "u3t1"),
+  L("l25", "s2", 14, 10, "QUEST_COMPLETED", "q1"), L("l26", "s2", 22, 14, "TASK_COMPLETED", "u3t2"), L("l27", "s2", 29, 12, "TASK_COMPLETED", "u3t3"), L("l28", "s2", 36, 10, "TASK_COMPLETED", "u4t1"),
+  L("l30", "s3", 15, 14, "TASK_COMPLETED", "u1t1"), L("l31", "s3", 11, 15, "TASK_COMPLETED", "u1t2"), L("l32", "s3", 3, 5, "TASK_COMPLETED", "u2t1"),
+  L("l33", "s3", 23, 10, "TASK_COMPLETED", "u2t2"), L("l34", "s3", 30, 8, "TASK_COMPLETED", "u2t3"),
+  L("l36", "s4", 14, 9, "TASK_COMPLETED", "u1t1"),
+  L("l38", "s5", 10, 12, "TASK_COMPLETED", "u1t1"), L("l39", "s5", 7, 16, "TASK_COMPLETED", "u1t2"),
+  L("l41", "s6", 13, 8, "TASK_COMPLETED", "u1t1"),
+  L("l43", "s7", 8, 18, "TASK_COMPLETED", "u1t1"), L("l44", "s7", 5, 17, "TASK_COMPLETED", "u1t2"), L("l45", "s7", 2, 16, "TASK_COMPLETED", "u1t3"), L("l46", "s7", 0, 3, "TASK_COMPLETED", "doc1"),
+  L("l47", "s7", 24, 12, "TASK_COMPLETED", "u2t1"), L("l48", "s7", 31, 10, "TASK_COMPLETED", "u2t2"), L("l49", "s7", 38, 8, "TASK_COMPLETED", "u2t3"),
+  L("l51", "s8", 9, 14, "TASK_COMPLETED", "u1t1"), L("l52", "s8", 5, 15, "TASK_COMPLETED", "u1t2"), L("l53", "s8", 0, 14, "TASK_COMPLETED", "u1t3"),
+  L("l55", "s9", 8, 11, "TASK_COMPLETED", "u1t1"), L("l56", "s9", 3, 14, "TASK_COMPLETED", "u1t2"),
+  L("l58", "s10", 12, 6, "TASK_COMPLETED", "u1t1"),
+  L("l60", "s11", 7, 19, "TASK_COMPLETED", "u1t1"), L("l61", "s11", 4, 18, "TASK_COMPLETED", "u1t2"), L("l62", "s11", 1, 14, "TASK_COMPLETED", "u1t3"),
+  L("l63", "s11", 25, 13, "TASK_COMPLETED", "u2t1"), L("l64", "s11", 32, 11, "TASK_COMPLETED", "u2t2"), L("l65", "s11", 39, 10, "TASK_COMPLETED", "u2t3"),
+  L("l67", "s12", 6, 10, "TASK_COMPLETED", "u1t1"), L("l68", "s12", 5, 13, "TASK_COMPLETED", "u1t2"),
 ];
 
 /* ---------------- сборка ---------------- */
@@ -265,15 +266,17 @@ export function buildSeed(): DB {
     courses: [course],
     progress,
     ledger,
-    badgeRules: [
-      { id: "b1", title: "Первый шаг", description: "Набери первые 30 баллов", metric: "points", threshold: 30, hue: 152 },
-      { id: "b2", title: "Спринтер слов", description: "150 баллов за задания и квесты", metric: "points", threshold: 150, hue: 208 },
-      { id: "b3", title: "Архитектор", description: "300 баллов — серьёзный уровень", metric: "points", threshold: 300, hue: 268 },
-      { id: "b4", title: "Двигатель тандема", description: "Проведи 2 peer-review для партнёра", metric: "reviewsGiven", threshold: 2, hue: 24 },
-      { id: "b5", title: "Герой квеста", description: "Выполни роль в групповом квесте", metric: "questsDone", threshold: 1, hue: 96 },
-      { id: "b6", title: "Серия ×5", description: "Занимайся 5 дней подряд", metric: "streak", threshold: 5, hue: 320 },
-      { id: "b7", title: "Рефлектор", description: "5 записей в дневнике прогресса", metric: "reflections", threshold: 5, hue: 188 },
+    badges: [
+      { id: "b1", code: "FIRST_10_TASKS", title: "Первые шаги", description: "Выполнить 10 заданий", iconUrl: "🌱" },
+      { id: "b2", code: "STREAK_7_DAYS", title: "Неделя без пропусков", description: "7 дней подряд с активностью", iconUrl: "🔥" },
+      { id: "b3", code: "PEER_REVIEW_5", title: "Критик", description: "Дать 5 peer-review", iconUrl: "✏️" },
+      { id: "b4", code: "QUEST_COMPLETED_3", title: "Командный игрок", description: "Завершить 3 квеста", iconUrl: "🤝" },
+      { id: "b5", code: "CHALLENGE_WON_1", title: "Победитель", description: "Выиграть 1 челлендж", iconUrl: "🏆" },
     ],
+    studentBadges: [],
+    challenges: [],
+    challengeResults: [],
+    mentorRoles: [],
     /* ---------- social: тандемы (ZPD_MENTOR — сильный+слабый) ---------- */
     tandems: [
       { id: "t1", studentAId: "s1", studentBId: "s6", classGroupId: "g1", pairedReason: "ZPD_MENTOR", createdAt: d(12), active: true },

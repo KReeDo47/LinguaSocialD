@@ -19,6 +19,7 @@ import type {
   Course,
   DB,
   GroupQuest,
+  LedgerReason,
   PairedReason,
   ReflectionType,
   RubricScore,
@@ -83,7 +84,6 @@ interface AppCtx {
   moderate: (queueId: string, decision: "approved" | "removed") => void;
   writeReflection: (type: ReflectionType, text: string) => { ok: boolean };
   setChecklist: (itemId: string, value: number) => void;
-  saveBadgeRule: (ruleId: string, threshold: number) => void;
   addStopword: (word: string) => void;
   removeStopword: (word: string) => void;
   resetDemo: () => void;
@@ -411,7 +411,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const allDone = roles.every((r) => r.done);
         const contributions = [...new Set([...quest.contributions, meId])];
         const bonusLedger = allDone
-          ? contributions.flatMap((uidv) => [{ id: uid("l"), userId: uidv, points: quest.bonus, reason: "Групповой квест «" + quest.title + "»: командный бонус", at: now() }])
+          ? contributions.flatMap((uidv) => [{ id: uid("l"), userId: uidv, points: quest.bonus, reason: "QUEST_COMPLETED" as LedgerReason, sourceId: quest.id, at: now() }])
           : [];
         return {
           ...p,
@@ -419,7 +419,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           quests: p.quests.map((q) => (q.id === questId ? { ...q, roles, status: allDone ? ("done" as const) : q.status, contributions } : q)),
           ledger: [
             ...p.ledger,
-            { id: uid("l"), userId: meId, points: 10, reason: "Квест «" + quest.title + "»: роль «" + roleName + "» выполнена", at: now() },
+            { id: uid("l"), userId: meId, points: 10, reason: "QUEST_COMPLETED" as LedgerReason, sourceId: quest.id, at: now() },
             ...bonusLedger,
           ],
         };
@@ -456,7 +456,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           users: touch(p.users, meId),
           docs: p.docs.map((d0) => (d0.id === docId ? { ...d0, content: content.trim(), updatedAt: now() } : d0)),
           docRevisions: [...p.docRevisions, { id: uid("dr"), docId, authorId: meId, contentSnapshot: content.trim(), createdAt: now() }],
-          ledger: [...p.ledger, { id: uid("l"), userId: meId, points: 3, reason: note ? "Документ «" + doc.title + "»: " + note : "Документ «" + doc.title + "»: новая редакция", at: now() }],
+          ledger: [...p.ledger, { id: uid("l"), userId: meId, points: 3, reason: "TASK_COMPLETED" as LedgerReason, sourceId: doc.id, at: now() }],
         };
       });
     },
@@ -479,7 +479,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ...p,
         users: touch(p.users, meId),
         submissions: [{ id: uid("sub"), taskId: taskId ?? null, studentId: meId, title: title.trim(), content: content.trim(), at: now() }, ...p.submissions],
-        ledger: [...p.ledger, { id: uid("l"), userId: meId, points: 5, reason: "Автор работы для peer-review", at: now() }],
+        ledger: [...p.ledger, { id: uid("l"), userId: meId, points: 5, reason: "TASK_COMPLETED" as LedgerReason, sourceId: uid("sub"), at: now() }],
       }));
       return { ok: true, hits: [] };
     },
@@ -502,7 +502,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ...p,
         users: touch(p.users, meId),
         peerReviews: [...p.peerReviews, { id: uid("pr"), taskSubmissionId, reviewerId: meId, rubricScores, comment: comment.trim(), createdAt: now() }],
-        ledger: [...p.ledger, { id: uid("l"), userId: meId, points: 5, reason: "Peer-review: разбор работы партнёра", at: now() }],
+        ledger: [...p.ledger, { id: uid("l"), userId: meId, points: 5, reason: "PEER_REVIEW_GIVEN" as LedgerReason, sourceId: taskSubmissionId, at: now() }],
       }));
       return { ok: true, hits: [] };
     },
@@ -592,7 +592,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         ...p,
         users: touch(p.users, meId),
         reflections: [...p.reflections, { id: uid("rf"), userId: meId, type, text: text.trim(), at: now() }],
-        ledger: [...p.ledger, { id: uid("l"), userId: meId, points: 5, reason: "Дневник прогресса: запись дня", at: now() }],
+        ledger: [...p.ledger, { id: uid("l"), userId: meId, points: 5, reason: "TASK_COMPLETED" as LedgerReason, sourceId: uid("rf"), at: now() }],
       }));
       return { ok: true };
     },
@@ -615,9 +615,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   /* ================= mechanics: конфигурация ================= */
 
-  const saveBadgeRule = useCallback((ruleId: string, threshold: number) => {
-    setDb((p) => ({ ...p, badgeRules: p.badgeRules.map((r) => (r.id === ruleId ? { ...r, threshold: Math.max(1, threshold) } : r)) }));
-  }, []);
+  // Бейджи теперь управляются автоматически через checkAndAwardBadges в mechanics.ts
 
   const addStopword = useCallback(
     (word: string) => {
@@ -661,7 +659,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     startTask, completeTask, saveCourse, deleteCourse,
     createTandem, autoPairTandems, createQuest, assignQuestRole, completeRole,
     createDoc, saveDocRevision, submitForReview, giveReview, sendMessage, peerReply,
-    moderate, writeReflection, setChecklist, saveBadgeRule,
+    moderate, writeReflection, setChecklist,
     addStopword, removeStopword, resetDemo,
   };
 
