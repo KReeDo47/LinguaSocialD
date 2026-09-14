@@ -12,6 +12,7 @@ import { TaskPlayerPage } from "./modules/content/TaskPlayer";
 import { TeacherCoursesPage, CourseEditorPage } from "./modules/content/CourseEditor";
 import { SocialView, QuestPage } from "./modules/social/SocialView";
 import { MechanicsView } from "./modules/mechanics/MechanicsView";
+import { AchievementsPage } from "./modules/mechanics/AchievementsPage";
 import { ReflectionView } from "./modules/reflection/ReflectionView";
 import { ModerationView } from "./modules/moderation/ModerationView";
 
@@ -106,6 +107,9 @@ function Router() {
       break;
     case route.startsWith("student/quests/"):
       page = <QuestPage questId={param(2)} navigate={navigate} />;
+      break;
+    case route === "student/achievements":
+      page = <AchievementsPage navigate={navigate} />;
       break;
     /* ---------- остальные модули ---------- */
     case route === "progress":

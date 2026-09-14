@@ -18,6 +18,7 @@ export function navFor(role: Role): NavItem[] {
     { route: "student/courses", label: "Курсы", icon: "book", section: "Мой курс" },
     { route: "social", label: "Сообщество", icon: "users", section: "Мой курс" },
     { route: "progress", label: "Прогресс", icon: "trophy", section: "Мой курс" },
+    { route: "student/achievements", label: "Достижения", icon: "medal", section: "Мой курс" },
     { route: "reflection", label: "Рефлексия", icon: "pen", section: "Мой курс" },
   ];
   if (role === "STUDENT") return student;
@@ -40,6 +41,7 @@ const TITLES: Record<string, string> = {
   "student/dashboard": "Обзор",
   "admin/dashboard": "Обзор",
   "student/courses": "Мои курсы",
+  "student/achievements": "Достижения",
   social: "Сообщество",
   progress: "Прогресс",
   reflection: "Рефлексия",
