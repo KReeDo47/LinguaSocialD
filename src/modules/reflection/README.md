@@ -95,15 +95,16 @@ interface ClassGroup {
 ## Навигация
 
 ### Для ученика:
-- `/student/dashboard/progress` - Дашборд прогресса
-- `/student/diary` - Дневник
-- `/student/units/[id]/self-assessment` - Самооценка юнита
-- `/reflection` - Общая самооценка (I can...)
+- `/reflection` - Обзор рефлексии (статистика, быстрые действия, список самооценок)
+- `/student/dashboard/progress` - Дашборд прогресса (графики, статистика)
+- `/student/diary` - Дневник (записи по трём промптам)
+- `/student/units/[id]/self-assessment` - Самооценка конкретного юнита
 
 ### Для учителя:
-- `/teacher/dashboard/group/[id]` - Дашборд группы
-- Доступ к дневникам учеников (настраивается флагом)
-- Возможность оставлять FeedbackNote
+- `/teacher/dashboard` - Дашборд группы (автоматически выбирает первую группу учителя)
+- `/teacher/dashboard/group/[id]` - Дашборд конкретной группы
+- Доступ к дневникам учеников (настраивается флагом `diaryVisibleToTeacher`)
+- Возможность оставлять FeedbackNote через форму
 
 ## Визуализация (recharts)
 

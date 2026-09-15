@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { useApp } from "../lib/store";
 import { activeDaysStreak, groupById, isMentor, levelFromPoints, pointsOf, weekPoints } from "../lib/logic";
 import { suggestNextUnit } from "../modules/content/suggest";
-import { TeacherDashboard } from "../modules/reflection/ReflectionView";
+import { TeacherGroupDashboard } from "../modules/reflection/TeacherGroupDashboard";
 import { Avatar, Button, Chip, Icon, INPUT_CLS, Reveal, Ring, SectionTitle, Toggle } from "../components/ui";
 import type { IconName } from "../components/ui";
 import type { FieldErrors } from "../lib/validation";
@@ -240,5 +240,24 @@ export function DashboardRouter({ route, navigate }: { route: string; navigate: 
   if (route === "student/dashboard") return <StudentDashboard navigate={navigate} />;
   if (route === "admin/dashboard") return <AdminDashboard navigate={navigate} />;
   // teacher/dashboard — полный агрегат группы из модуля reflection
-  return <TeacherDashboard />;
+  return <TeacherDashboardWrapper navigate={navigate} />;
+}
+
+function TeacherDashboardWrapper({ navigate }: { navigate: (r: string) => void }) {
+  const { db, me } = useApp();
+  if (!me) return null;
+  
+  // Находим первую группу, где учитель является куратором
+  const teacherGroup = db.groups.find((g) => g.teacherId === me.id);
+  if (!teacherGroup) {
+    return (
+      <div className="py-16 text-center">
+        <Icon name="alert" size={48} className="mx-auto text-ink-3" />
+        <p className="mt-4 font-display text-lg font-bold text-ink">У вас нет назначенных групп</p>
+        <Button className="mt-4" onClick={() => navigate("teacher/students")}>К ученикам</Button>
+      </div>
+    );
+  }
+  
+  return <TeacherGroupDashboard groupId={teacherGroup.id} navigate={navigate} />;
 }

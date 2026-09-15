@@ -288,6 +288,7 @@ export function buildSeed(): DB {
       { id: "sac1", unitId: "u1", items: ["I can introduce myself", "I can ask someone's name", "I can say my age", "I can talk about my hobbies"] },
       { id: "sac2", unitId: "u2", items: ["I can order food in a café", "I can ask for the bill", "I can talk about my favorite food", "I can use 'would like' correctly"] },
       { id: "sac3", unitId: "u3", items: ["I can describe my daily routine", "I can use Present Simple correctly", "I can talk about time", "I can use adverbs of frequency"] },
+      { id: "sac4", unitId: "u4", items: ["I can talk about travel", "I can use future tense", "I can ask for directions", "I can describe places"] },
     ],
     selfAssessmentResponses: [
       { studentId: "s1", checklistId: "sac1", itemIndex: 0, checked: true, respondedAt: Date.now() - 3 * 86400000 },

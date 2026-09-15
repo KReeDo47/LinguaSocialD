@@ -13,7 +13,7 @@ import { TeacherCoursesPage, CourseEditorPage } from "./modules/content/CourseEd
 import { SocialView, QuestPage } from "./modules/social/SocialView";
 import { MechanicsView } from "./modules/mechanics/MechanicsView";
 import { AchievementsPage } from "./modules/mechanics/AchievementsPage";
-import { ReflectionView } from "./modules/reflection/ReflectionView";
+import { SelfAssessmentOverview } from "./modules/reflection/SelfAssessmentOverview";
 import { DiaryPage } from "./modules/reflection/DiaryPage";
 import { SelfAssessmentPage } from "./modules/reflection/SelfAssessmentPage";
 import { ProgressDashboard } from "./modules/reflection/ProgressDashboard";
@@ -133,7 +133,7 @@ function Router() {
       page = <MechanicsView />;
       break;
     case route === "reflection":
-      page = <ReflectionView />;
+      page = <SelfAssessmentOverview navigate={navigate} />;
       break;
     case route === "teacher/students":
       page = <UsersView />;
