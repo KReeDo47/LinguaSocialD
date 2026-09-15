@@ -246,8 +246,8 @@ export function buildSeed(): DB {
       stu("s12", "stepan@lingua.school", "Волков Степан Денисович", "Степан", "g2", 236, 5),
     ],
     groups: [
-      { id: "g1", name: "7 «А»", teacherId: "u-t1", organizationName: "Школа № 17, лингвистический класс" },
-      { id: "g2", name: "5 «Б»", teacherId: "u-t2", organizationName: "Школа № 17" },
+      { id: "g1", name: "7 «А»", teacherId: "u-t1", organizationName: "Школа № 17, лингвистический класс", diaryVisibleToTeacher: false },
+      { id: "g2", name: "5 «Б»", teacherId: "u-t2", organizationName: "Школа № 17", diaryVisibleToTeacher: true },
     ],
     consents: [
       { userId: "s1", consentGivenBy: "Крылова Ольга Андреевна", consentDate: d(60) },
@@ -277,6 +277,30 @@ export function buildSeed(): DB {
     challenges: [],
     challengeResults: [],
     mentorRoles: [],
+    /* ---------- reflection: дневники, самооценки, обратная связь ---------- */
+    diaryEntries: [
+      { id: "de1", studentId: "s1", date: new Date(Date.now() - 2 * 86400000).toISOString().split('T')[0], promptType: "WHAT_LEARNED", content: "Сегодня выучила 10 новых слов по теме «Еда» и научилась заказывать в кафе.", createdAt: Date.now() - 2 * 86400000 },
+      { id: "de2", studentId: "s1", date: new Date(Date.now() - 2 * 86400000).toISOString().split('T')[0], promptType: "WHAT_WAS_HARD", content: "Сложно запомнить разницу между some и any.", createdAt: Date.now() - 2 * 86400000 + 1000 },
+      { id: "de3", studentId: "s2", date: new Date(Date.now() - 86400000).toISOString().split('T')[0], promptType: "WHAT_LEARNED", content: "Разобрался с Present Simple.", createdAt: Date.now() - 86400000 },
+      { id: "de4", studentId: "s7", date: new Date(Date.now() - 86400000).toISOString().split('T')[0], promptType: "WHAT_TO_IMPROVE", content: "Нужно больше практиковать аудирование.", createdAt: Date.now() - 86400000 },
+    ],
+    selfAssessmentChecklists: [
+      { id: "sac1", unitId: "u1", items: ["I can introduce myself", "I can ask someone's name", "I can say my age", "I can talk about my hobbies"] },
+      { id: "sac2", unitId: "u2", items: ["I can order food in a café", "I can ask for the bill", "I can talk about my favorite food", "I can use 'would like' correctly"] },
+      { id: "sac3", unitId: "u3", items: ["I can describe my daily routine", "I can use Present Simple correctly", "I can talk about time", "I can use adverbs of frequency"] },
+    ],
+    selfAssessmentResponses: [
+      { studentId: "s1", checklistId: "sac1", itemIndex: 0, checked: true, respondedAt: Date.now() - 3 * 86400000 },
+      { studentId: "s1", checklistId: "sac1", itemIndex: 1, checked: true, respondedAt: Date.now() - 3 * 86400000 },
+      { studentId: "s1", checklistId: "sac1", itemIndex: 2, checked: true, respondedAt: Date.now() - 3 * 86400000 },
+      { studentId: "s1", checklistId: "sac1", itemIndex: 3, checked: false, respondedAt: Date.now() - 3 * 86400000 },
+      { studentId: "s2", checklistId: "sac1", itemIndex: 0, checked: true, respondedAt: Date.now() - 4 * 86400000 },
+      { studentId: "s2", checklistId: "sac1", itemIndex: 1, checked: true, respondedAt: Date.now() - 4 * 86400000 },
+    ],
+    feedbackNotes: [
+      { id: "fn1", taskSubmissionId: "sub1", authorId: "u-t1", whatWentWell: "Отличная структура текста, хорошее использование новой лексики.", whatToImprove: "Обратите внимание на согласование времен в последнем абзаце.", createdAt: Date.now() - 86400000 },
+      { id: "fn2", taskSubmissionId: "sub3", authorId: "u-t1", whatWentWell: "Хорошее использование слов по теме, понятное изложение.", whatToImprove: "Попробуйте добавить больше деталей и примеров.", createdAt: Date.now() - 2 * 86400000 },
+    ],
     /* ---------- social: тандемы (ZPD_MENTOR — сильный+слабый) ---------- */
     tandems: [
       { id: "t1", studentAId: "s1", studentBId: "s6", classGroupId: "g1", pairedReason: "ZPD_MENTOR", createdAt: d(12), active: true },

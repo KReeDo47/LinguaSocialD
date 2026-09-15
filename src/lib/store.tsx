@@ -18,6 +18,7 @@ import type {
   ClassGroup,
   Course,
   DB,
+  DiaryPromptType,
   GroupQuest,
   LedgerReason,
   PairedReason,
@@ -95,6 +96,11 @@ interface AppCtx {
   addStopword: (word: string) => void;
   removeStopword: (word: string) => void;
   resetDemo: () => void;
+  /* ---- reflection module ---- */
+  addDiaryEntry: (promptType: DiaryPromptType, content: string) => void;
+  submitSelfAssessment: (checklistId: string, responses: { itemIndex: number; checked: boolean }[]) => void;
+  addFeedbackNote: (taskSubmissionId: string, whatWentWell: string, whatToImprove: string) => void;
+  toggleDiaryVisibility: (groupId: string) => void;
 }
 
 const Ctx = createContext<AppCtx | null>(null);
@@ -184,7 +190,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       };
       let group: ClassGroup | null = null;
       if (data.role === "TEACHER" && data.groupName) {
-        group = { id: uid("g"), name: data.groupName, teacherId: nu.id, organizationName: data.organizationName || "—" };
+        group = { id: uid("g"), name: data.groupName, teacherId: nu.id, organizationName: data.organizationName || "—", diaryVisibleToTeacher: false };
       }
       setDb((p) => ({ ...p, users: [...p.users, nu], groups: group ? [...p.groups, group] : p.groups, sessionId: nu.id }));
       return { ok: true, user: nu };
@@ -658,6 +664,71 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setDb(buildSeed());
   }, []);
 
+  /* ---- reflection module ---- */
+  const addDiaryEntry = useCallback(
+    (promptType: DiaryPromptType, content: string) => {
+      const today = new Date().toISOString().split('T')[0];
+      setDb((p) => ({
+        ...p,
+        diaryEntries: [...p.diaryEntries, {
+          id: uid("de"),
+          studentId: meId,
+          date: today,
+          promptType,
+          content,
+          createdAt: now(),
+        }],
+      }));
+    },
+    [meId],
+  );
+
+  const submitSelfAssessment = useCallback(
+    (checklistId: string, responses: { itemIndex: number; checked: boolean }[]) => {
+      setDb((p) => ({
+        ...p,
+        selfAssessmentResponses: [
+          ...p.selfAssessmentResponses.filter((r) => !(r.studentId === meId && r.checklistId === checklistId)),
+          ...responses.map((r) => ({
+            studentId: meId,
+            checklistId,
+            itemIndex: r.itemIndex,
+            checked: r.checked,
+            respondedAt: now(),
+          })),
+        ],
+      }));
+    },
+    [meId],
+  );
+
+  const addFeedbackNote = useCallback(
+    (taskSubmissionId: string, whatWentWell: string, whatToImprove: string) => {
+      setDb((p) => ({
+        ...p,
+        feedbackNotes: [...p.feedbackNotes, {
+          id: uid("fn"),
+          taskSubmissionId,
+          authorId: meId,
+          whatWentWell,
+          whatToImprove,
+          createdAt: now(),
+        }],
+      }));
+    },
+    [meId],
+  );
+
+  const toggleDiaryVisibility = useCallback(
+    (groupId: string) => {
+      setDb((p) => ({
+        ...p,
+        groups: p.groups.map((g) => g.id === groupId ? { ...g, diaryVisibleToTeacher: !g.diaryVisibleToTeacher } : g),
+      }));
+    },
+    [],
+  );
+
   /* метаданные типов заданий — полезны и вне content-страниц */
   void TASK_TYPE_META;
 
@@ -669,6 +740,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     createDoc, saveDocRevision, submitForReview, giveReview, sendMessage, peerReply,
     moderate, writeReflection, setChecklist,
     addStopword, removeStopword, resetDemo,
+    addDiaryEntry, submitSelfAssessment, addFeedbackNote, toggleDiaryVisibility,
   };
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

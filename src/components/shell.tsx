@@ -19,7 +19,9 @@ export function navFor(role: Role): NavItem[] {
     { route: "social", label: "Сообщество", icon: "users", section: "Мой курс" },
     { route: "progress", label: "Прогресс", icon: "trophy", section: "Мой курс" },
     { route: "student/achievements", label: "Достижения", icon: "medal", section: "Мой курс" },
-    { route: "reflection", label: "Рефлексия", icon: "pen", section: "Мой курс" },
+    { route: "student/dashboard/progress", label: "Мой прогресс", icon: "chart", section: "Рефлексия" },
+    { route: "student/diary", label: "Дневник", icon: "pen", section: "Рефлексия" },
+    { route: "reflection", label: "Самооценка", icon: "check", section: "Рефлексия" },
   ];
   if (role === "STUDENT") return student;
   const teacher: NavItem[] = [
@@ -42,9 +44,11 @@ const TITLES: Record<string, string> = {
   "admin/dashboard": "Обзор",
   "student/courses": "Мои курсы",
   "student/achievements": "Достижения",
+  "student/dashboard/progress": "Мой прогресс",
+  "student/diary": "Дневник",
   social: "Сообщество",
   progress: "Прогресс",
-  reflection: "Рефлексия",
+  reflection: "Самооценка",
   "teacher/dashboard": "Дашборд группы",
   "teacher/students": "Ученики",
   "teacher/courses": "Курсы (CRUD)",
@@ -58,7 +62,9 @@ function titleFor(route: string): string {
   if (route.startsWith("student/courses/")) return "Курс";
   if (route.startsWith("student/tasks/")) return "Задание";
   if (route.startsWith("student/quests/")) return "Квест";
+  if (route.startsWith("student/units/") && route.endsWith("/self-assessment")) return "Самооценка";
   if (route.startsWith("teacher/courses/") && route.endsWith("/edit")) return "Редактор курса";
+  if (route.startsWith("teacher/dashboard/group/")) return "Дашборд группы";
   return "LinguaSocial";
 }
 

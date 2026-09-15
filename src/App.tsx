@@ -14,6 +14,10 @@ import { SocialView, QuestPage } from "./modules/social/SocialView";
 import { MechanicsView } from "./modules/mechanics/MechanicsView";
 import { AchievementsPage } from "./modules/mechanics/AchievementsPage";
 import { ReflectionView } from "./modules/reflection/ReflectionView";
+import { DiaryPage } from "./modules/reflection/DiaryPage";
+import { SelfAssessmentPage } from "./modules/reflection/SelfAssessmentPage";
+import { ProgressDashboard } from "./modules/reflection/ProgressDashboard";
+import { TeacherGroupDashboard } from "./modules/reflection/TeacherGroupDashboard";
 import { ModerationView } from "./modules/moderation/ModerationView";
 
 function getRoute(): string {
@@ -110,6 +114,19 @@ function Router() {
       break;
     case route === "student/achievements":
       page = <AchievementsPage navigate={navigate} />;
+      break;
+    /* ---------- модуль reflection ---------- */
+    case route === "student/diary":
+      page = <DiaryPage navigate={navigate} />;
+      break;
+    case route.startsWith("student/units/") && route.endsWith("/self-assessment"):
+      page = <SelfAssessmentPage unitId={param(2)} navigate={navigate} />;
+      break;
+    case route === "student/dashboard/progress":
+      page = <ProgressDashboard navigate={navigate} />;
+      break;
+    case route.startsWith("teacher/dashboard/group/"):
+      page = <TeacherGroupDashboard groupId={param(3)} navigate={navigate} />;
       break;
     /* ---------- остальные модули ---------- */
     case route === "progress":

@@ -38,6 +38,7 @@ export interface ClassGroup {
   name: string;
   teacherId: string;
   organizationName: string;
+  diaryVisibleToTeacher: boolean; // учитель видит содержимое дневников учеников
 }
 
 /** Фиксация согласия законного представителя (обязательно для ученика) */
@@ -286,6 +287,40 @@ export interface SafetyLogEntry {
 
 /* ---------- модуль reflection ---------- */
 
+export type DiaryPromptType = "WHAT_LEARNED" | "WHAT_WAS_HARD" | "WHAT_TO_IMPROVE";
+
+export interface DiaryEntry {
+  id: string;
+  studentId: string;
+  date: string; // YYYY-MM-DD
+  promptType: DiaryPromptType;
+  content: string;
+  createdAt: number;
+}
+
+export interface SelfAssessmentChecklist {
+  id: string;
+  unitId: string;
+  items: string[]; // "I can..." формулировки
+}
+
+export interface SelfAssessmentResponse {
+  studentId: string;
+  checklistId: string;
+  itemIndex: number;
+  checked: boolean;
+  respondedAt: number;
+}
+
+export interface FeedbackNote {
+  id: string;
+  taskSubmissionId: string;
+  authorId: string; // учитель или система
+  whatWentWell: string;
+  whatToImprove: string;
+  createdAt: number;
+}
+
 export type ReflectionType = "learned" | "hard" | "improve";
 
 export interface ReflectionEntry {
@@ -335,6 +370,10 @@ export interface DB {
   queue: QueueItem[];
   safetyLog: SafetyLogEntry[];
   reflections: ReflectionEntry[];
+  diaryEntries: DiaryEntry[];
+  selfAssessmentChecklists: SelfAssessmentChecklist[];
+  selfAssessmentResponses: SelfAssessmentResponse[];
+  feedbackNotes: FeedbackNote[];
   checklists: ChecklistState[];
   canDoList: CanDoItem[];
   stopwords: string[];
