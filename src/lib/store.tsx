@@ -41,7 +41,11 @@ function loadDB(): DB {
           Array.isArray(parsed.studentBadges) && 
           Array.isArray(parsed.challenges) && 
           Array.isArray(parsed.challengeResults) && 
-          Array.isArray(parsed.mentorRoles)) {
+          Array.isArray(parsed.mentorRoles) &&
+          Array.isArray(parsed.diaryEntries) &&
+          Array.isArray(parsed.selfAssessmentChecklists) &&
+          Array.isArray(parsed.selfAssessmentResponses) &&
+          Array.isArray(parsed.feedbackNotes)) {
         return parsed;
       }
     }
