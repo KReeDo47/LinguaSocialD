@@ -35,6 +35,7 @@ export function navFor(role: Role): NavItem[] {
   return [
     { route: "admin/dashboard", label: "Обзор", icon: "home", section: "Админ" },
     { route: "admin/panel", label: "Панель платформы", icon: "sliders", section: "Админ" },
+    { route: "admin/safety-log", label: "Журнал безопасности", icon: "shield", section: "Админ" },
     ...teacher,
   ];
 }
@@ -55,6 +56,8 @@ const TITLES: Record<string, string> = {
   "teacher/courses/new": "Новый курс",
   "teacher/moderation": "Модерация",
   "admin/panel": "Панель платформы",
+  "admin/safety-log": "Журнал безопасности",
+  "legal/data-processing": "Обработка персональных данных",
 };
 
 function titleFor(route: string): string {

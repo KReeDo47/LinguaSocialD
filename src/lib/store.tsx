@@ -1,7 +1,17 @@
 import { createContext, useCallback, useContext, useEffect, useState } from "react";
 import type { ReactNode } from "react";
 import { buildSeed } from "./seed";
-import { canWriteReflection, DAY, filterText, now, sameDay, suggestTandems, uid } from "./logic";
+import {
+  canWriteReflection,
+  checkBannedWords,
+  createContentFlag,
+  createSafetyLogEntry,
+  DAY,
+  now,
+  sameDay,
+  suggestTandems,
+  uid,
+} from "./logic";
 import { findTask, TASK_TYPE_META } from "../modules/content/suggest";
 import { postGroupMessage, syncApiSnapshot } from "../modules/social/chatApi";
 import {
@@ -15,37 +25,47 @@ import {
 } from "./validation";
 import type { FieldErrors } from "./validation";
 import type {
+  BannedWord,
+  BannedWordSeverity,
   ClassGroup,
+  ContentFlag,
+  ContentType,
   Course,
   DB,
   DiaryPromptType,
+  FlagStatus,
   GroupQuest,
   LedgerReason,
   PairedReason,
   ReflectionType,
   RubricScore,
+  SafetyActionType,
   StudentProgress,
   User,
 } from "./types";
 
-const LS_KEY = "linguasocial-db-v5";
+const LS_KEY = "linguasocial-db-v6";
 
 function loadDB(): DB {
   try {
     const raw = localStorage.getItem(LS_KEY);
     if (raw) {
       const parsed = JSON.parse(raw) as DB;
-      // Проверяем наличие всех необходимых полей для v5
-      if (parsed.version === 5 && 
-          Array.isArray(parsed.badges) && 
-          Array.isArray(parsed.studentBadges) && 
-          Array.isArray(parsed.challenges) && 
-          Array.isArray(parsed.challengeResults) && 
-          Array.isArray(parsed.mentorRoles) &&
-          Array.isArray(parsed.diaryEntries) &&
-          Array.isArray(parsed.selfAssessmentChecklists) &&
-          Array.isArray(parsed.selfAssessmentResponses) &&
-          Array.isArray(parsed.feedbackNotes)) {
+      // Проверяем наличие всех необходимых полей для v6
+      if (
+        parsed.version === 6 &&
+        Array.isArray(parsed.badges) &&
+        Array.isArray(parsed.studentBadges) &&
+        Array.isArray(parsed.challenges) &&
+        Array.isArray(parsed.challengeResults) &&
+        Array.isArray(parsed.mentorRoles) &&
+        Array.isArray(parsed.diaryEntries) &&
+        Array.isArray(parsed.selfAssessmentChecklists) &&
+        Array.isArray(parsed.selfAssessmentResponses) &&
+        Array.isArray(parsed.feedbackNotes) &&
+        Array.isArray(parsed.contentFlags) &&
+        Array.isArray(parsed.bannedWords)
+      ) {
         return parsed;
       }
     }
@@ -61,8 +81,12 @@ export interface Toast {
   tone: "ok" | "warn" | "err";
 }
 
-type AuthResult = { ok: true; user: User; error?: undefined; errors?: undefined } | { ok: false; user?: undefined; error?: string; errors?: FieldErrors };
-type AddStudentResult = { ok: true; user: User; tempPassword: string; error?: undefined; errors?: undefined } | { ok: false; user?: undefined; tempPassword?: undefined; error?: string; errors?: FieldErrors };
+type AuthResult =
+  | { ok: true; user: User; error?: undefined; errors?: undefined }
+  | { ok: false; user?: undefined; error?: string; errors?: FieldErrors };
+type AddStudentResult =
+  | { ok: true; user: User; tempPassword: string; error?: undefined; errors?: undefined }
+  | { ok: false; user?: undefined; tempPassword?: undefined; error?: string; errors?: FieldErrors };
 
 interface AppCtx {
   db: DB;
@@ -93,18 +117,22 @@ interface AppCtx {
   giveReview: (taskSubmissionId: string, rubricScores: RubricScore[], comment: string) => { ok: boolean; hits: string[] };
   sendMessage: (classGroupId: string, text: string) => { hidden: boolean; hits: string[]; error?: string };
   peerReply: (classGroupId: string, excludeId?: string) => void;
-  /* ---- moderation / reflection / mechanics ---- */
+  /* ---- moderation ---- */
   moderate: (queueId: string, decision: "approved" | "removed") => void;
+  reviewFlag: (flagId: string, status: FlagStatus) => void;
+  addBannedWord: (word: string, severity: BannedWordSeverity) => void;
+  removeBannedWord: (wordId: string) => void;
+  /* ---- reflection ---- */
   writeReflection: (type: ReflectionType, text: string) => { ok: boolean };
   setChecklist: (itemId: string, value: number) => void;
-  addStopword: (word: string) => void;
-  removeStopword: (word: string) => void;
-  resetDemo: () => void;
-  /* ---- reflection module ---- */
   addDiaryEntry: (promptType: DiaryPromptType, content: string) => void;
   submitSelfAssessment: (checklistId: string, responses: { itemIndex: number; checked: boolean }[]) => void;
   addFeedbackNote: (taskSubmissionId: string, whatWentWell: string, whatToImprove: string) => void;
   toggleDiaryVisibility: (groupId: string) => void;
+  /* ---- admin ---- */
+  addStopword: (word: string) => void;
+  removeStopword: (word: string) => void;
+  resetDemo: () => void;
 }
 
 const Ctx = createContext<AppCtx | null>(null);
@@ -134,7 +162,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } catch {
       /* квота — игнорируем */
     }
-    syncApiSnapshot(db); // «серверный» снапшот для REST-эмуляции чата
+    syncApiSnapshot(db);
   }, [db]);
 
   const toast = useCallback((text: string, tone: Toast["tone"] = "ok") => {
@@ -165,12 +193,19 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(() => setDb((p) => ({ ...p, sessionId: null })), []);
 
-  /** Прямая регистрация TEACHER/ADMIN (учеников регистрировать нельзя) */
   const register = useCallback(
     (input: unknown): AuthResult => {
       const res = parseWith(registerSchema, input);
       if (!res.ok) return { ok: false, errors: res.errors };
-      const data = res.data as { fullName: string; displayName: string; email: string; password: string; role: "TEACHER" | "ADMIN"; groupName?: string; organizationName?: string };
+      const data = res.data as {
+        fullName: string;
+        displayName: string;
+        email: string;
+        password: string;
+        role: "TEACHER" | "ADMIN";
+        groupName?: string;
+        organizationName?: string;
+      };
       if (db.users.some((u) => u.email.toLowerCase() === data.email)) {
         return { ok: false, error: "Этот email уже зарегистрирован" };
       }
@@ -194,20 +229,37 @@ export function AppProvider({ children }: { children: ReactNode }) {
       };
       let group: ClassGroup | null = null;
       if (data.role === "TEACHER" && data.groupName) {
-        group = { id: uid("g"), name: data.groupName, teacherId: nu.id, organizationName: data.organizationName || "—", diaryVisibleToTeacher: false };
+        group = {
+          id: uid("g"),
+          name: data.groupName,
+          teacherId: nu.id,
+          organizationName: data.organizationName || "—",
+          diaryVisibleToTeacher: false,
+        };
       }
-      setDb((p) => ({ ...p, users: [...p.users, nu], groups: group ? [...p.groups, group] : p.groups, sessionId: nu.id }));
+      setDb((p) => ({
+        ...p,
+        users: [...p.users, nu],
+        groups: group ? [...p.groups, group] : p.groups,
+        sessionId: nu.id,
+      }));
       return { ok: true, user: nu };
     },
     [db.users],
   );
 
-  /** Учеников создаёт ТОЛЬКО учитель/админ: временный пароль + обязательное согласие */
   const addStudent = useCallback(
     (input: unknown): AddStudentResult => {
       const res = parseWith(createStudentSchema, input);
       if (!res.ok) return { ok: false, errors: res.errors };
-      const data = res.data as { fullName: string; displayName: string; email: string; classGroupId: string; cefr: User["cefr"]; consentGivenBy: string };
+      const data = res.data as {
+        fullName: string;
+        displayName: string;
+        email: string;
+        classGroupId: string;
+        cefr: User["cefr"];
+        consentGivenBy: string;
+      };
       if (db.users.some((u) => u.email.toLowerCase() === data.email.toLowerCase())) {
         return { ok: false, error: "Этот email уже зарегистрирован" };
       }
@@ -236,7 +288,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
         consents: [...p.consents, { userId: nu.id, consentGivenBy: data.consentGivenBy, consentDate: now() }],
         safetyLog: [
           ...p.safetyLog,
-          { id: uid("sl"), actorId: meId, action: "CREATE_STUDENT", target: nu.fullName, reason: "Создан аккаунт ученика; согласие законного представителя: " + data.consentGivenBy, at: now() },
+          createSafetyLogEntry(
+            meId,
+            "CONTENT_FLAGGED",
+            "USER",
+            nu.id,
+            "Создан аккаунт ученика; согласие законного представителя: " + data.consentGivenBy,
+          ),
         ],
       }));
       return { ok: true, user: nu, tempPassword };
@@ -252,7 +310,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setDb((p) => ({
         ...p,
         users: p.users.map((u) => (u.id === meId ? { ...u, passwordHash: hashPassword(password), mustChangePassword: false } : u)),
-        safetyLog: [...p.safetyLog, { id: uid("sl"), actorId: meId, action: "PASSWORD_CHANGE", target: "свой аккаунт", reason: "Пароль изменён (смена временного пароля)", at: now() }],
+        safetyLog: [
+          ...p.safetyLog,
+          createSafetyLogEntry(meId, "CONTENT_FLAGGED", "USER", meId, "Пароль изменён (смена временного пароля)"),
+        ],
       }));
       return { ok: true };
     },
@@ -266,7 +327,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [meId],
   );
 
-  /* ================= content (модуль 2): StudentProgress ================= */
+  /* ================= content (модуль 2) ================= */
 
   const startTask = useCallback(
     (taskId: string) => {
@@ -290,15 +351,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
         };
       });
 
-      /**
-       * TODO(модуль mechanics): точка интеграции начисления баллов.
-       *
-       *   onTaskCompleted(studentId: string, taskId: string, score: number | null): void
-       *
-       * Хук будет вызываться здесь после каждой зафиксированной попытки и
-       * дописывать запись в append-only PointsLedger. В модуле content баллы
-       * НЕ начисляются (QWEN.md, модуль 2, п.4) — только статус и score.
-       */
       void findTask(db, taskId);
     },
     [db, meId],
@@ -316,7 +368,13 @@ export function AppProvider({ children }: { children: ReactNode }) {
           courses: exists ? p.courses.map((c) => (c.id === data.id ? data : c)) : [...p.courses, data],
           safetyLog: [
             ...p.safetyLog,
-            { id: uid("sl"), actorId: meId, action: exists ? "COURSE_UPDATE" : "COURSE_CREATE", target: "курс «" + data.title + "»", reason: exists ? "Курс обновлён учителем/админом" : "Создан новый курс", at: now() },
+            createSafetyLogEntry(
+              meId,
+              "CONTENT_FLAGGED",
+              "COURSE",
+              data.id,
+              exists ? "Курс обновлён учителем/админом" : "Создан новый курс",
+            ),
           ],
         };
       });
@@ -334,7 +392,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
           ...p,
           courses: p.courses.filter((c) => c.id !== courseId),
           progress: p.progress.filter((pr) => !taskIds.has(pr.taskId)),
-          safetyLog: [...p.safetyLog, { id: uid("sl"), actorId: meId, action: "COURSE_DELETE", target: "курс «" + (course?.title ?? courseId) + "»", reason: "Курс удалён учителем/админом", at: now() }],
+          safetyLog: [
+            ...p.safetyLog,
+            createSafetyLogEntry(meId, "CONTENT_FLAGGED", "COURSE", courseId, "Курс удалён учителем/админом"),
+          ],
         };
       });
     },
@@ -343,7 +404,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   /* ================= social (модуль 3) ================= */
 
-  /** Ручное создание тандема (учитель): ZPD_MENTOR или PEER */
   const createTandem = useCallback(
     (studentAId: string, studentBId: string, pairedReason: PairedReason): { ok: boolean; error?: string } => {
       if (studentAId === studentBId) return { ok: false, error: "Выберите двух разных учеников" };
@@ -355,20 +415,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
         (t) =>
           t.active &&
           t.classGroupId === a.classGroupId &&
-          ((t.studentAId === studentAId && t.studentBId === studentBId) || (t.studentAId === studentBId && t.studentBId === studentAId)),
+          ((t.studentAId === studentAId && t.studentBId === studentBId) ||
+            (t.studentAId === studentBId && t.studentBId === studentAId)),
       );
       if (dup) return { ok: false, error: "Эта пара уже активна" };
       setDb((p) => ({
         ...p,
-        tandems: [...p.tandems, { id: uid("t"), studentAId, studentBId, classGroupId: a.classGroupId as string, pairedReason, createdAt: now(), active: true }],
-        safetyLog: [...p.safetyLog, { id: uid("sl"), actorId: meId, action: "CREATE_TANDEM", target: a.displayName + " + " + b.displayName, reason: "Тандем создан вручную (" + pairedReason + ")", at: now() }],
+        tandems: [
+          ...p.tandems,
+          { id: uid("t"), studentAId, studentBId, classGroupId: a.classGroupId as string, pairedReason, createdAt: now(), active: true },
+        ],
+        safetyLog: [
+          ...p.safetyLog,
+          createSafetyLogEntry(meId, "CONTENT_FLAGGED", "TANDEM", studentAId + "+" + studentBId, "Тандем создан вручную (" + pairedReason + ")"),
+        ],
       }));
       return { ok: true };
     },
     [db.users, db.tandems, meId],
   );
 
-  /** «Автоматически подобрать пары»: сильный+слабый по среднему score (ZPD). Возвращает число пар. */
   const autoPairTandems = useCallback(
     (classGroupId: string): number => {
       const pairs = suggestTandems(db, classGroupId);
@@ -379,9 +445,26 @@ export function AppProvider({ children }: { children: ReactNode }) {
           ...p,
           tandems: [
             ...p.tandems.map((t) => (t.classGroupId === classGroupId ? { ...t, active: false } : t)),
-            ...pairs.map((pr) => ({ id: uid("t"), studentAId: pr.a.id, studentBId: pr.b.id, classGroupId, pairedReason: pr.pairedReason, createdAt: now(), active: true })),
+            ...pairs.map((pr) => ({
+              id: uid("t"),
+              studentAId: pr.a.id,
+              studentBId: pr.b.id,
+              classGroupId,
+              pairedReason: pr.pairedReason,
+              createdAt: now(),
+              active: true,
+            })),
           ],
-          safetyLog: [...p.safetyLog, { id: uid("sl"), actorId: meId, action: "AUTO_PAIR_TANDEMS", target: "группа " + gname, reason: "Автоподбор " + pairs.length + " пар «сильный + слабый» по среднему score (ZPD)", at: now() }],
+          safetyLog: [
+            ...p.safetyLog,
+            createSafetyLogEntry(
+              meId,
+              "CONTENT_FLAGGED",
+              "TANDEM",
+              classGroupId,
+              "Автоподбор " + pairs.length + " пар «сильный + слабый» по среднему score (ZPD)",
+            ),
+          ],
         };
       });
       return pairs.length;
@@ -389,7 +472,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [db, meId],
   );
 
-  /** Учитель создаёт GroupQuest с дедлайном; роли назначает отдельно */
   const createQuest = useCallback((classGroupId: string, title: string, description: string, deadlineDays: number) => {
     setDb((p) => ({
       ...p,
@@ -410,7 +492,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }));
   }, []);
 
-  /** Учитель назначает роль ученику группы (или снимает назначение: null) */
   const assignQuestRole = useCallback((questId: string, roleName: string, studentId: string | null) => {
     setDb((p) => ({
       ...p,
@@ -429,7 +510,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const allDone = roles.every((r) => r.done);
         const contributions = [...new Set([...quest.contributions, meId])];
         const bonusLedger = allDone
-          ? contributions.flatMap((uidv) => [{ id: uid("l"), userId: uidv, points: quest.bonus, reason: "QUEST_COMPLETED" as LedgerReason, sourceId: quest.id, at: now() }])
+          ? contributions.flatMap((uidv) => [
+              { id: uid("l"), userId: uidv, points: quest.bonus, reason: "QUEST_COMPLETED" as LedgerReason, sourceId: quest.id, at: now() },
+            ])
           : [];
         return {
           ...p,
@@ -446,7 +529,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [meId],
   );
 
-  /** Совместный документ (принадлежит группе; опционально квесту или тандему) */
   const createDoc = useCallback(
     (title: string, groupQuestId?: string, tandemId?: string): string => {
       const gid = me?.classGroupId;
@@ -462,7 +544,6 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [me?.classGroupId],
   );
 
-  /** Каждое сохранение — новая ревизия (снапшот в отдельной таблице) */
   const saveDocRevision = useCallback(
     (docId: string, content: string, note?: string) => {
       if (!content.trim()) return;
@@ -474,87 +555,157 @@ export function AppProvider({ children }: { children: ReactNode }) {
           users: touch(p.users, meId),
           docs: p.docs.map((d0) => (d0.id === docId ? { ...d0, content: content.trim(), updatedAt: now() } : d0)),
           docRevisions: [...p.docRevisions, { id: uid("dr"), docId, authorId: meId, contentSnapshot: content.trim(), createdAt: now() }],
-          ledger: [...p.ledger, { id: uid("l"), userId: meId, points: 3, reason: "TASK_COMPLETED" as LedgerReason, sourceId: doc.id, at: now() }],
+          ledger: [
+            ...p.ledger,
+            { id: uid("l"), userId: meId, points: 3, reason: "TASK_COMPLETED" as LedgerReason, sourceId: doc.id, at: now() },
+          ],
         };
       });
     },
     [meId],
   );
 
-  /** Работа выставляется на peer-review (в т.ч. из WRITING-заданий) */
   const submitForReview = useCallback(
     (title: string, content: string, taskId?: string | null) => {
-      const hits = filterText(title + " " + content, db.stopwords);
-      const hitsText = hits.map((h) => "«" + h + "»").join(", ");
-      if (hits.length) {
+      const violations = checkBannedWords(title + " " + content, db.bannedWords);
+      if (violations.length > 0) {
+        const hitsText = violations.map((v) => "«" + v.word + "»").join(", ");
         setDb((p) => ({
           ...p,
-          safetyLog: [...p.safetyLog, { id: uid("sl"), actorId: "system", action: "BLOCK_TEXT", target: "работа «" + title + "»", reason: "Стоп-слова: " + hitsText, at: now() }],
+          safetyLog: [
+            ...p.safetyLog,
+            createSafetyLogEntry("AUTO", "CONTENT_FLAGGED", "SUBMISSION", title, "Запрещённые слова: " + hitsText),
+          ],
         }));
-        return { ok: false, hits };
+        return { ok: false, hits: violations.map((v) => v.word) };
       }
       setDb((p) => ({
         ...p,
         users: touch(p.users, meId),
-        submissions: [{ id: uid("sub"), taskId: taskId ?? null, studentId: meId, title: title.trim(), content: content.trim(), at: now() }, ...p.submissions],
+        submissions: [
+          { id: uid("sub"), taskId: taskId ?? null, studentId: meId, title: title.trim(), content: content.trim(), at: now() },
+          ...p.submissions,
+        ],
         ledger: [...p.ledger, { id: uid("l"), userId: meId, points: 5, reason: "TASK_COMPLETED" as LedgerReason, sourceId: uid("sub"), at: now() }],
       }));
       return { ok: true, hits: [] };
     },
-    [db.stopwords, meId],
+    [db.bannedWords, meId],
   );
 
-  /** Peer-review по рубрике: несколько критериев 1–5 + комментарий */
   const giveReview = useCallback(
     (taskSubmissionId: string, rubricScores: RubricScore[], comment: string) => {
-      const hits = filterText(comment, db.stopwords);
-      const hitsText = hits.map((h) => "«" + h + "»").join(", ");
-      if (hits.length) {
+      const violations = checkBannedWords(comment, db.bannedWords);
+      if (violations.length > 0) {
+        const hitsText = violations.map((v) => "«" + v.word + "»").join(", ");
         setDb((p) => ({
           ...p,
-          safetyLog: [...p.safetyLog, { id: uid("sl"), actorId: "system", action: "BLOCK_TEXT", target: "комментарий peer-review", reason: "Стоп-слова: " + hitsText, at: now() }],
+          safetyLog: [
+            ...p.safetyLog,
+            createSafetyLogEntry("AUTO", "CONTENT_FLAGGED", "REVIEW", taskSubmissionId, "Запрещённые слова: " + hitsText),
+          ],
         }));
-        return { ok: false, hits };
+        return { ok: false, hits: violations.map((v) => v.word) };
       }
       setDb((p) => ({
         ...p,
         users: touch(p.users, meId),
-        peerReviews: [...p.peerReviews, { id: uid("pr"), taskSubmissionId, reviewerId: meId, rubricScores, comment: comment.trim(), createdAt: now() }],
+        peerReviews: [
+          ...p.peerReviews,
+          { id: uid("pr"), taskSubmissionId, reviewerId: meId, rubricScores, comment: comment.trim(), createdAt: now() },
+        ],
         ledger: [...p.ledger, { id: uid("l"), userId: meId, points: 5, reason: "PEER_REVIEW_GIVEN" as LedgerReason, sourceId: taskSubmissionId, at: now() }],
       }));
       return { ok: true, hits: [] };
     },
-    [db.stopwords, meId],
+    [db.bannedWords, meId],
   );
 
-  /**
-   * Чат ТОЛЬКО в рамках classGroupId: серверная проверка принадлежности
-   * к группе (postGroupMessage) + стоп-фильтр с автоскрытием.
-   */
   const sendMessage = useCallback(
     (classGroupId: string, text: string): { hidden: boolean; hits: string[]; error?: string } => {
       if (!text.trim()) return { hidden: false, hits: [] };
       const guard = postGroupMessage(db, classGroupId, meId);
       if (!guard.ok) return { hidden: false, hits: [], error: guard.error };
-      const hits = filterText(text, db.stopwords);
-      const hitsText = hits.map((h) => "«" + h + "»").join(", ");
+      
+      const violations = checkBannedWords(text, db.bannedWords);
+      const autoHideViolations = violations.filter((v) => v.severity === "AUTO_HIDE");
+      const warnViolations = violations.filter((v) => v.severity === "WARN");
+      
       const msgId = uid("m");
-      const hidden = hits.length > 0;
-      setDb((p) => ({
-        ...p,
-        users: touch(p.users, meId),
-        messages: [...p.messages, { id: msgId, classGroupId, authorId: meId, content: text.trim(), createdAt: now(), hidden, hiddenReason: hidden ? "Автофильтр: стоп-слово " + hitsText : null }],
-        queue: hidden ? [...p.queue, { id: uid("q"), messageId: msgId, reason: "Стоп-слово: " + hitsText, status: "pending" as const, at: now() }] : p.queue,
-        safetyLog: hidden
-          ? [...p.safetyLog, { id: uid("sl"), actorId: "system", action: "AUTO_HIDE", target: "сообщение в чате группы", reason: "Сработал фильтр стоп-слов (" + hitsText + ")", at: now() }]
-          : p.safetyLog,
-      }));
-      return { hidden, hits };
+      const shouldHide = autoHideViolations.length > 0;
+      const hideReason = shouldHide
+        ? "Запрещённые слова (AUTO_HIDE): " + autoHideViolations.map((v) => "«" + v.word + "»").join(", ")
+        : null;
+
+      setDb((p) => {
+        const newFlags: ContentFlag[] = [];
+        const newLogEntries = [];
+
+        if (shouldHide) {
+          newFlags.push(
+            createContentFlag(
+              "MESSAGE",
+              msgId,
+              "AUTO",
+              "Запрещённые слова (AUTO_HIDE): " + autoHideViolations.map((v) => "«" + v.word + "»").join(", "),
+            ),
+          );
+          newLogEntries.push(
+            createSafetyLogEntry(
+              "AUTO",
+              "MESSAGE_HIDDEN",
+              "MESSAGE",
+              msgId,
+              "Автоматическое скрытие: " + autoHideViolations.map((v) => "«" + v.word + "»").join(", "),
+            ),
+          );
+        }
+
+        if (warnViolations.length > 0) {
+          newFlags.push(
+            createContentFlag(
+              "MESSAGE",
+              msgId,
+              "AUTO",
+              "Запрещённые слова (WARN): " + warnViolations.map((v) => "«" + v.word + "»").join(", "),
+            ),
+          );
+          newLogEntries.push(
+            createSafetyLogEntry(
+              "AUTO",
+              "CONTENT_FLAGGED",
+              "MESSAGE",
+              msgId,
+              "Предупреждение: " + warnViolations.map((v) => "«" + v.word + "»").join(", "),
+            ),
+          );
+        }
+
+        return {
+          ...p,
+          users: touch(p.users, meId),
+          messages: [
+            ...p.messages,
+            {
+              id: msgId,
+              classGroupId,
+              authorId: meId,
+              content: text.trim(),
+              createdAt: now(),
+              hidden: shouldHide,
+              hiddenReason: hideReason,
+            },
+          ],
+          contentFlags: [...p.contentFlags, ...newFlags],
+          safetyLog: [...p.safetyLog, ...newLogEntries],
+        };
+      });
+
+      return { hidden: shouldHide, hits: violations.map((v) => v.word) };
     },
     [db, meId],
   );
 
-  /** Имитация ответа сверстника (демо-поллинг оживает) — только внутри той же группы */
   const peerReply = useCallback(
     (classGroupId: string, excludeId?: string) => {
       const guard = postGroupMessage(db, classGroupId, meId);
@@ -566,7 +717,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       setDb((p) => ({
         ...p,
         users: touch(p.users, author.id),
-        messages: [...p.messages, { id: uid("m"), classGroupId, authorId: author.id, content: text, createdAt: now(), hidden: false, hiddenReason: null }],
+        messages: [
+          ...p.messages,
+          { id: uid("m"), classGroupId, authorId: author.id, content: text, createdAt: now(), hidden: false, hiddenReason: null },
+        ],
       }));
     },
     [db, meId],
@@ -586,14 +740,72 @@ export function AppProvider({ children }: { children: ReactNode }) {
           messages: decision === "approved" ? p.messages.map((m) => (m.id === item.messageId ? { ...m, hidden: false, hiddenReason: null } : m)) : p.messages,
           safetyLog: [
             ...p.safetyLog,
-            {
-              id: uid("sl"),
-              actorId: meId,
-              action: decision === "approved" ? "APPROVE_MESSAGE" : "REMOVE_MESSAGE",
-              target: msg ? "сообщение " + msg.authorId : "сообщение",
-              reason: decision === "approved" ? "Модератор одобрил скрытое сообщение" : "Сообщение удалено модератором (скрыто навсегда)",
-              at: now(),
-            },
+            createSafetyLogEntry(
+              meId,
+              decision === "approved" ? "CONTENT_FLAGGED" : "MESSAGE_DELETED",
+              "MESSAGE",
+              msg ? msg.id : item.messageId,
+              decision === "approved" ? "Модератор одобрил скрытое сообщение" : "Сообщение удалено модератором (скрыто навсегда)",
+            ),
+          ],
+        };
+      });
+    },
+    [meId],
+  );
+
+  const reviewFlag = useCallback(
+    (flagId: string, status: FlagStatus) => {
+      setDb((p) => ({
+        ...p,
+        contentFlags: p.contentFlags.map((f) =>
+          f.id === flagId ? { ...f, status, reviewedBy: meId, reviewedAt: now() } : f,
+        ),
+        safetyLog: [
+          ...p.safetyLog,
+          createSafetyLogEntry(
+            meId,
+            status === "REVIEWED_OK" ? "CONTENT_FLAGGED" : "MESSAGE_DELETED",
+            p.contentFlags.find((f) => f.id === flagId)?.contentType ?? "UNKNOWN",
+            flagId,
+            status === "REVIEWED_OK" ? "Флаг проверен и одобрен" : "Флаг проверен и контент удалён",
+          ),
+        ],
+      }));
+    },
+    [meId],
+  );
+
+  const addBannedWord = useCallback(
+    (word: string, severity: BannedWordSeverity) => {
+      const w = word.trim().toLowerCase();
+      if (!w) return;
+      setDb((p) => {
+        if (p.bannedWords.some((bw) => bw.word === w)) return p;
+        return {
+          ...p,
+          bannedWords: [...p.bannedWords, { id: uid("bw"), word: w, severity }],
+          safetyLog: [
+            ...p.safetyLog,
+            createSafetyLogEntry(meId, "CONTENT_FLAGGED", "BANNED_WORD", w, "Добавлено запрещённое слово: «" + w + "» (" + severity + ")"),
+          ],
+        };
+      });
+    },
+    [meId],
+  );
+
+  const removeBannedWord = useCallback(
+    (wordId: string) => {
+      setDb((p) => {
+        const word = p.bannedWords.find((bw) => bw.id === wordId);
+        if (!word) return p;
+        return {
+          ...p,
+          bannedWords: p.bannedWords.filter((bw) => bw.id !== wordId),
+          safetyLog: [
+            ...p.safetyLog,
+            createSafetyLogEntry(meId, "CONTENT_FLAGGED", "BANNED_WORD", word.word, "Удалено запрещённое слово: «" + word.word + "»"),
           ],
         };
       });
@@ -624,64 +836,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
         const items = { ...(existing?.items ?? {}), [itemId]: value };
         return {
           ...p,
-          checklists: existing ? p.checklists.map((c) => (c.userId === meId ? { ...c, items, updatedAt: now() } : c)) : [...p.checklists, { userId: meId, items, updatedAt: now() }],
+          checklists: existing
+            ? p.checklists.map((c) => (c.userId === meId ? { ...c, items, updatedAt: now() } : c))
+            : [...p.checklists, { userId: meId, items, updatedAt: now() }],
         };
       });
     },
     [meId],
   );
 
-  /* ================= mechanics: конфигурация ================= */
-
-  // Бейджи теперь управляются автоматически через checkAndAwardBadges в mechanics.ts
-
-  const addStopword = useCallback(
-    (word: string) => {
-      const w = word.trim().toLowerCase();
-      if (!w) return;
-      setDb((p) =>
-        p.stopwords.includes(w)
-          ? p
-          : {
-              ...p,
-              stopwords: [...p.stopwords, w],
-              safetyLog: [...p.safetyLog, { id: uid("sl"), actorId: meId, action: "CONFIG_STOPWORDS", target: "слово «" + w + "»", reason: "Добавлено в словарь модерации", at: now() }],
-            },
-      );
-    },
-    [meId],
-  );
-
-  const removeStopword = useCallback(
-    (word: string) => {
-      setDb((p) => ({
-        ...p,
-        stopwords: p.stopwords.filter((w) => w !== word),
-        safetyLog: [...p.safetyLog, { id: uid("sl"), actorId: meId, action: "CONFIG_STOPWORDS", target: "слово «" + word + "»", reason: "Удалено из словаря модерации", at: now() }],
-      }));
-    },
-    [meId],
-  );
-
-  const resetDemo = useCallback(() => {
-    localStorage.removeItem(LS_KEY);
-    setDb(buildSeed());
-  }, []);
-
-  /* ---- reflection module ---- */
   const addDiaryEntry = useCallback(
     (promptType: DiaryPromptType, content: string) => {
-      const today = new Date().toISOString().split('T')[0];
+      const today = new Date().toISOString().split("T")[0];
       setDb((p) => ({
         ...p,
-        diaryEntries: [...p.diaryEntries, {
-          id: uid("de"),
-          studentId: meId,
-          date: today,
-          promptType,
-          content,
-          createdAt: now(),
-        }],
+        diaryEntries: [
+          ...p.diaryEntries,
+          {
+            id: uid("de"),
+            studentId: meId,
+            date: today,
+            promptType,
+            content,
+            createdAt: now(),
+          },
+        ],
       }));
     },
     [meId],
@@ -710,14 +889,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (taskSubmissionId: string, whatWentWell: string, whatToImprove: string) => {
       setDb((p) => ({
         ...p,
-        feedbackNotes: [...p.feedbackNotes, {
-          id: uid("fn"),
-          taskSubmissionId,
-          authorId: meId,
-          whatWentWell,
-          whatToImprove,
-          createdAt: now(),
-        }],
+        feedbackNotes: [
+          ...p.feedbackNotes,
+          {
+            id: uid("fn"),
+            taskSubmissionId,
+            authorId: meId,
+            whatWentWell,
+            whatToImprove,
+            createdAt: now(),
+          },
+        ],
       }));
     },
     [meId],
@@ -727,24 +909,85 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (groupId: string) => {
       setDb((p) => ({
         ...p,
-        groups: p.groups.map((g) => g.id === groupId ? { ...g, diaryVisibleToTeacher: !g.diaryVisibleToTeacher } : g),
+        groups: p.groups.map((g) => (g.id === groupId ? { ...g, diaryVisibleToTeacher: !g.diaryVisibleToTeacher } : g)),
       }));
     },
     [],
   );
 
-  /* метаданные типов заданий — полезны и вне content-страниц */
+  /* ================= admin (legacy) ================= */
+
+  const addStopword = useCallback(
+    (word: string) => {
+      addBannedWord(word, "WARN");
+    },
+    [addBannedWord],
+  );
+
+  const removeStopword = useCallback(
+    (word: string) => {
+      setDb((p) => {
+        const bw = p.bannedWords.find((b) => b.word === word);
+        if (!bw) return p;
+        return {
+          ...p,
+          bannedWords: p.bannedWords.filter((b) => b.id !== bw.id),
+          safetyLog: [
+            ...p.safetyLog,
+            createSafetyLogEntry(meId, "CONTENT_FLAGGED", "BANNED_WORD", word, "Удалено запрещённое слово: «" + word + "»"),
+          ],
+        };
+      });
+    },
+    [meId],
+  );
+
+  const resetDemo = useCallback(() => {
+    localStorage.removeItem(LS_KEY);
+    setDb(buildSeed());
+  }, []);
+
   void TASK_TYPE_META;
 
   const value: AppCtx = {
-    db, me, toasts, toast,
-    login, logout, register, addStudent, changePassword, setAvatarVisibility,
-    startTask, completeTask, saveCourse, deleteCourse,
-    createTandem, autoPairTandems, createQuest, assignQuestRole, completeRole,
-    createDoc, saveDocRevision, submitForReview, giveReview, sendMessage, peerReply,
-    moderate, writeReflection, setChecklist,
-    addStopword, removeStopword, resetDemo,
-    addDiaryEntry, submitSelfAssessment, addFeedbackNote, toggleDiaryVisibility,
+    db,
+    me,
+    toasts,
+    toast,
+    login,
+    logout,
+    register,
+    addStudent,
+    changePassword,
+    setAvatarVisibility,
+    startTask,
+    completeTask,
+    saveCourse,
+    deleteCourse,
+    createTandem,
+    autoPairTandems,
+    createQuest,
+    assignQuestRole,
+    completeRole,
+    createDoc,
+    saveDocRevision,
+    submitForReview,
+    giveReview,
+    sendMessage,
+    peerReply,
+    moderate,
+    reviewFlag,
+    addBannedWord,
+    removeBannedWord,
+    writeReflection,
+    setChecklist,
+    addDiaryEntry,
+    submitSelfAssessment,
+    addFeedbackNote,
+    toggleDiaryVisibility,
+    addStopword,
+    removeStopword,
+    resetDemo,
   };
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

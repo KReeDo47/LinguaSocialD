@@ -19,6 +19,8 @@ import { SelfAssessmentPage } from "./modules/reflection/SelfAssessmentPage";
 import { ProgressDashboard } from "./modules/reflection/ProgressDashboard";
 import { TeacherGroupDashboard } from "./modules/reflection/TeacherGroupDashboard";
 import { ModerationView } from "./modules/moderation/ModerationView";
+import { SafetyLogView } from "./modules/moderation/SafetyLogView";
+import { LegalPage } from "./views/LegalPage";
 
 function getRoute(): string {
   const h = window.location.hash.replace(/^#\/?/, "");
@@ -143,6 +145,12 @@ function Router() {
       break;
     case route === "admin/panel":
       page = <AdminView />;
+      break;
+    case route === "admin/safety-log":
+      page = <SafetyLogView />;
+      break;
+    case route === "legal/data-processing":
+      page = <LegalPage navigate={navigate} />;
       break;
     default:
       page = <DashboardRouter route="dashboard" navigate={navigate} />;

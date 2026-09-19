@@ -226,7 +226,7 @@ const ledger: LedgerEntry[] = [
 export function buildSeed(): DB {
   const msgHiddenId = "m-hidden";
   return {
-    version: 5,
+    version: 6,
     sessionId: null,
     users: [
       { id: "u-admin", role: "ADMIN", email: "root@lingua.school", passwordHash: PW, fullName: "Администратор платформы", displayName: "Админ", showAvatar: true, mustChangePassword: false, hue: 210, classGroupId: null, cefr: "B2", lastActiveAt: d(0, 1), createdAt: d(90) },
@@ -399,9 +399,22 @@ export function buildSeed(): DB {
       { id: "q-1", messageId: msgHiddenId, reason: "Стоп-слово: «глупый»", status: "pending", at: d(0, 6) },
     ],
     safetyLog: [
-      { id: "sl1", actorId: "system", action: "AUTO_HIDE", target: "сообщение в чате 7 «А»", reason: "Сработал фильтр стоп-слов («глупый»)", at: d(0, 6) },
-      { id: "sl2", actorId: "u-t1", action: "CREATE_STUDENT", target: "Литвинова София Олеговна", reason: "Создан аккаунт ученика, согласие законного представителя получено", at: d(30, 4) },
-      { id: "sl3", actorId: "u-t1", action: "AUTO_PAIR_TANDEMS", target: "группа 7 «А»", reason: "Автоподбор 3 пар «сильный + слабый» по среднему score (ZPD)", at: d(12, 3) },
+      { id: "sl1", actorId: "AUTO", actionType: "MESSAGE_HIDDEN", targetType: "MESSAGE", targetId: msgHiddenId, reason: "Сработал фильтр запрещённых слов (severity=AUTO_HIDE): «глупый»", createdAt: d(0, 6) },
+      { id: "sl2", actorId: "u-t1", actionType: "CONTENT_FLAGGED", targetType: "USER", targetId: "s5", reason: "Создан аккаунт ученика, согласие законного представителя получено", createdAt: d(30, 4) },
+      { id: "sl3", actorId: "u-t1", actionType: "CONTENT_FLAGGED", targetType: "MESSAGE", targetId: "tandems", reason: "Автоподбор 3 пар «сильный + слабый» по среднему score (ZPD)", createdAt: d(12, 3) },
+    ],
+    contentFlags: [
+      { id: "cf1", contentType: "MESSAGE", contentId: msgHiddenId, flaggedBy: "AUTO", flagReason: "Запрещённое слово (severity=AUTO_HIDE): «глупый»", status: "PENDING", createdAt: d(0, 6) },
+    ],
+    bannedWords: [
+      { id: "bw1", word: "дурак", severity: "WARN" },
+      { id: "bw2", word: "идиот", severity: "AUTO_HIDE" },
+      { id: "bw3", word: "глупый", severity: "AUTO_HIDE" },
+      { id: "bw4", word: "ненавижу", severity: "WARN" },
+      { id: "bw5", word: "тупой", severity: "AUTO_HIDE" },
+      { id: "bw6", word: "заткнись", severity: "AUTO_HIDE" },
+      { id: "bw7", word: "отстой", severity: "WARN" },
+      { id: "bw8", word: "лох", severity: "WARN" },
     ],
     reflections: [
       { id: "rf1", userId: "s1", type: "learned", at: d(1, 2), text: "Узнала, как вежливо заказать еду: «I'd like…» и «Could I have…». Ещё помогала Вере с временами." },
@@ -424,6 +437,5 @@ export function buildSeed(): DB {
       { id: "cd5", text: "Я понимаю простые объявления и вывески", cefr: "A2" },
       { id: "cd6", text: "Я могу спросить и понять дорогу", cefr: "A2" },
     ],
-    stopwords: ["дурак", "идиот", "глупый", "ненавижу", "тупой", "заткнись", "отстой", "лох"],
   };
 }

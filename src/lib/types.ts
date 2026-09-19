@@ -265,23 +265,53 @@ export interface ModeratedMessage {
   hiddenReason: string | null;
 }
 
-/* ---------- модуль moderation ---------- */
+/* ---------- модуль moderation (QWEN.md, модуль 6) ---------- */
+
+export type SafetyActionType = 
+  | "MESSAGE_HIDDEN" 
+  | "MESSAGE_DELETED" 
+  | "USER_WARNED" 
+  | "USER_SUSPENDED" 
+  | "CONTENT_FLAGGED";
+
+export interface SafetyLogEntry {
+  id: string;
+  actorId: string; // userId или "AUTO"
+  actionType: SafetyActionType;
+  targetType: string; // "MESSAGE", "DIARY_ENTRY", "COLLAB_DOC", "USER"
+  targetId: string;
+  reason: string;
+  createdAt: number;
+}
+
+export type ContentType = "MESSAGE" | "DIARY_ENTRY" | "COLLAB_DOC";
+export type FlagStatus = "PENDING" | "REVIEWED_OK" | "REVIEWED_REMOVED";
+
+export interface ContentFlag {
+  id: string;
+  contentType: ContentType;
+  contentId: string;
+  flaggedBy: string; // userId или "AUTO"
+  flagReason: string;
+  status: FlagStatus;
+  createdAt: number;
+  reviewedBy?: string;
+  reviewedAt?: number;
+}
+
+export type BannedWordSeverity = "WARN" | "AUTO_HIDE";
+
+export interface BannedWord {
+  id: string;
+  word: string;
+  severity: BannedWordSeverity;
+}
 
 export interface QueueItem {
   id: string;
   messageId: string;
   reason: string;
   status: "pending" | "approved" | "removed";
-  at: number;
-}
-
-/** Append-only журнал безопасности: никогда не удаляется */
-export interface SafetyLogEntry {
-  id: string;
-  actorId: string; // 'system' допустим
-  action: string;
-  target: string;
-  reason: string;
   at: number;
 }
 
@@ -369,6 +399,8 @@ export interface DB {
   messages: ModeratedMessage[];
   queue: QueueItem[];
   safetyLog: SafetyLogEntry[];
+  contentFlags: ContentFlag[];
+  bannedWords: BannedWord[];
   reflections: ReflectionEntry[];
   diaryEntries: DiaryEntry[];
   selfAssessmentChecklists: SelfAssessmentChecklist[];
@@ -376,5 +408,4 @@ export interface DB {
   feedbackNotes: FeedbackNote[];
   checklists: ChecklistState[];
   canDoList: CanDoItem[];
-  stopwords: string[];
 }

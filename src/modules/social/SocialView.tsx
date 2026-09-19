@@ -26,7 +26,7 @@ function Empty({ icon, title, text }: { icon: IconName; title: string; text: str
 
 /* ================= тандемы ================= */
 function TandemTab({ gid, teacherMode, meId }: { gid: string; teacherMode: boolean; meId: string }) {
-  const { db, createTandem, autoPairTandems, toast } = useApp();
+  const { db, me, createTandem, autoPairTandems, toast } = useApp();
   const [a, setA] = useState("");
   const [b, setB] = useState("");
   const [reason, setReason] = useState<PairedReason>("ZPD_MENTOR");
@@ -110,7 +110,7 @@ function TandemTab({ gid, teacherMode, meId }: { gid: string; teacherMode: boole
                 <Avatar user={partner} size={44} mentor={myTandem.pairedReason === "ZPD_MENTOR" && myTandem.studentBId === meId} />
               </div>
               <div className="min-w-0 flex-1">
-                <p className="font-display text-[15px] font-bold text-ink">Ваш тандем: {visibleName("STUDENT", partner)}</p>
+                <p className="font-display text-[15px] font-bold text-ink">Ваш тандем: {me && visibleName(me.role, partner)}</p>
                 <p className="text-[12.5px] text-ink-2">
                   {myTandem.pairedReason === "ZPD_MENTOR"
                     ? "Пара «сильный + слабый»: объясняя друг другу, вы растёте оба (зона ближайшего развития)."

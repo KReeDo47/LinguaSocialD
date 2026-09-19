@@ -238,3 +238,63 @@ export const CEFR_LABEL: Record<CEFR, string> = {
   B1: "B1 · Threshold",
   B2: "B2 · Vantage",
 };
+
+/* ============================================================
+   МОДУЛЬ moderation · вспомогательные функции
+   ============================================================ */
+
+import type { BannedWord, ContentFlag, SafetyActionType, SafetyLogEntry } from "./types";
+
+/**
+ * Проверка текста на наличие запрещённых слов
+ */
+export function checkBannedWords(
+  text: string,
+  bannedWords: BannedWord[]
+): { word: string; severity: BannedWord["severity"] }[] {
+  const lowerText = text.toLowerCase();
+  return bannedWords
+    .filter((bw) => lowerText.includes(bw.word.toLowerCase()))
+    .map((bw) => ({ word: bw.word, severity: bw.severity }));
+}
+
+/**
+ * Создание записи в SafetyLog
+ */
+export function createSafetyLogEntry(
+  actorId: string,
+  actionType: SafetyActionType,
+  targetType: string,
+  targetId: string,
+  reason: string
+): SafetyLogEntry {
+  return {
+    id: uid("sl"),
+    actorId,
+    actionType,
+    targetType,
+    targetId,
+    reason,
+    createdAt: now(),
+  };
+}
+
+/**
+ * Создание ContentFlag
+ */
+export function createContentFlag(
+  contentType: ContentFlag["contentType"],
+  contentId: string,
+  flaggedBy: string,
+  flagReason: string
+): ContentFlag {
+  return {
+    id: uid("cf"),
+    contentType,
+    contentId,
+    flaggedBy,
+    flagReason,
+    status: "PENDING",
+    createdAt: now(),
+  };
+}

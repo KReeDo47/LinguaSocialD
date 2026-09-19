@@ -51,7 +51,8 @@ const mkDB = (overrides: Partial<DB> = {}): DB => ({
   feedbackNotes: [],
   checklists: [],
   canDoList: [],
-  stopwords: [],
+  contentFlags: [],
+  bannedWords: [],
   ...overrides,
 });
 
