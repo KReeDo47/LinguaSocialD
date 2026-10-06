@@ -19,6 +19,7 @@ export function navFor(role: Role): NavItem[] {
     { route: "social", label: "Сообщество", icon: "users", section: "Мой курс" },
     { route: "progress", label: "Прогресс", icon: "trophy", section: "Мой курс" },
     { route: "student/achievements", label: "Достижения", icon: "medal", section: "Мой курс" },
+    { route: "student/ai-assistant", label: "AI-помощник", icon: "sparkle", section: "AI" },
     { route: "student/dashboard/progress", label: "Мой прогресс", icon: "chart", section: "Рефлексия" },
     { route: "student/diary", label: "Дневник", icon: "pen", section: "Рефлексия" },
     { route: "reflection", label: "Самооценка", icon: "check", section: "Рефлексия" },
@@ -29,6 +30,7 @@ export function navFor(role: Role): NavItem[] {
     { route: "teacher/students", label: "Ученики", icon: "users", section: "Кабинет" },
     { route: "teacher/courses", label: "Курсы (CRUD)", icon: "book", section: "Кабинет" },
     { route: "social", label: "Сообщество", icon: "users", section: "Сообщество" },
+    { route: "teacher/ai-assistant", label: "AI-помощник", icon: "sparkle", section: "AI" },
     { route: "teacher/moderation", label: "Модерация", icon: "shield", section: "Безопасность" },
   ];
   if (role === "TEACHER") return teacher;
@@ -47,6 +49,7 @@ const TITLES: Record<string, string> = {
   "student/achievements": "Достижения",
   "student/dashboard/progress": "Мой прогресс",
   "student/diary": "Дневник",
+  "student/ai-assistant": "AI-помощник",
   social: "Сообщество",
   progress: "Прогресс",
   reflection: "Самооценка",
@@ -54,6 +57,7 @@ const TITLES: Record<string, string> = {
   "teacher/students": "Ученики",
   "teacher/courses": "Курсы (CRUD)",
   "teacher/courses/new": "Новый курс",
+  "teacher/ai-assistant": "AI-помощник",
   "teacher/moderation": "Модерация",
   "admin/panel": "Панель платформы",
   "admin/safety-log": "Журнал безопасности",

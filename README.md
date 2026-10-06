@@ -20,6 +20,33 @@ localStorage.clear()
 
 После этого перезагрузите страницу — приложение загрузит новые данные с актуальной структурой.
 
+## 🤖 AI-помощник (DeepSeek)
+
+Платформа включает AI-помощника на базе DeepSeek для помощи ученикам и учителям.
+
+### Настройка AI
+
+1. Получите API ключ на [platform.deepseek.com](https://platform.deepseek.com/)
+2. Создайте файл `.env` в корне проекта:
+   ```bash
+   cp .env.example .env
+   ```
+3. Добавьте ваш API ключ в `.env`:
+   ```
+   VITE_DEEPSEEK_API_KEY=your_api_key_here
+   ```
+4. Перезапустите dev-сервер
+
+**Без API ключа** все остальные функции работают нормально, просто AI-помощник будет недоступен.
+
+### Возможности AI
+
+- **AI-репетитор** - помощь с заданиями, объяснение грамматики
+- **Проверка текста** - обратная связь по письменным работам
+- **Помощь с грамматикой** - объяснение правил с примерами
+
+Подробнее: [src/modules/ai/README.md](src/modules/ai/README.md)
+
 ## Быстрый старт (эта сборка)
 
 Сборка в репозитории — **полнофункциональный клиентский прототип** (Vite + React + TypeScript +
@@ -99,6 +126,9 @@ npm run dev                   # Next.js dev-сервер
   автоматическое создание ContentFlag и записей в SafetyLog, очередь модерации для учителя
   с возможностью одобрить/удалить контент, журнал безопасности SafetyLog для админа с фильтрами
   по дате/типу/актору, страница правовой информации `/legal/data-processing` (152-ФЗ, 436-ФЗ).
+- **ai** — AI-помощник на базе DeepSeek для учеников и учителей: AI-репетитор (помощь с
+  заданиями), проверка письменных работ, объяснение грамматики. Интеграция через DeepSeek API,
+  безопасные промпты для несовершеннолетних, три режима работы.
 
 ## Структура
 
@@ -106,8 +136,9 @@ npm run dev                   # Next.js dev-сервер
 src/
   lib/        types.ts · logic.ts (чистые функции) · seed.ts · store.tsx
   components/ ui.tsx (иконки SVG + примитивы) · shell.tsx
-  modules/    users/ content/ social/ mechanics/ reflection/ moderation/
-  views/      Auth.tsx · AdminView.tsx
+  modules/    users/ content/ social/ mechanics/ reflection/ moderation/ ai/
+  views/      Auth.tsx · AdminView.tsx · LegalPage.tsx
 prisma/schema.prisma   # референс боевой схемы
 docker-compose.yml     # PostgreSQL для боевого стека
+.env.example           # пример конфигурации для DeepSeek API
 ```

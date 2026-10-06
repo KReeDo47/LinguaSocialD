@@ -21,6 +21,7 @@ import { TeacherGroupDashboard } from "./modules/reflection/TeacherGroupDashboar
 import { ModerationView } from "./modules/moderation/ModerationView";
 import { SafetyLogView } from "./modules/moderation/SafetyLogView";
 import { LegalPage } from "./views/LegalPage";
+import { AIAssistantPage } from "./modules/ai/AIAssistantPage";
 
 function getRoute(): string {
   const h = window.location.hash.replace(/^#\/?/, "");
@@ -151,6 +152,10 @@ function Router() {
       break;
     case route === "legal/data-processing":
       page = <LegalPage navigate={navigate} />;
+      break;
+    case route === "student/ai-assistant":
+    case route === "teacher/ai-assistant":
+      page = <AIAssistantPage />;
       break;
     default:
       page = <DashboardRouter route="dashboard" navigate={navigate} />;
